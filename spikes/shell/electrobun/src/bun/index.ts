@@ -129,7 +129,7 @@ async function main() {
   });
 
   await attempt("window-frame-api", () => {
-    const w = hello as unknown as Record<string, unknown>;
+    const w = main as unknown as Record<string, unknown>;
     const methods = ["getFrame", "setFrame", "setPosition", "setSize", "setAlwaysOnTop", "on"].filter(
       (m) => typeof w[m] === "function",
     );
