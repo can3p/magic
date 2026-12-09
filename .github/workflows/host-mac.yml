@@ -4,6 +4,10 @@
 name: Host (macOS)
 
 on:
+  # Pushes run it only while the workflow is not on main yet (workflow_dispatch needs that); host changes only.
+  push:
+    branches: [m1-walking-skeleton]
+    paths: ["host/**", ".github/workflows/host-mac.yml"]
   workflow_dispatch:
 
 permissions:
