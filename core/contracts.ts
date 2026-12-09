@@ -27,6 +27,8 @@ export type Paths = {
   socket: string;
   /** `<dataDir>/core.token`, mode 0600, the bridge's {@link BridgeHello} token. */
   token: string;
+  /** Built `/lib/` files and REFERENCE.md. Default `<repo>/sdk/dist`. */
+  libDir: string;
 };
 
 export function paths(
@@ -45,6 +47,7 @@ export function paths(
     registry: `${dataDir}/registry.json`,
     socket: `${dataDir}/core.sock`,
     token: `${dataDir}/core.token`,
+    libDir: env[ENV.libDir] ?? `${import.meta.dir}/../sdk/dist`,
   };
 }
 
@@ -113,7 +116,8 @@ export const RUNTIME_WS_PATH = "/__magic/ws";
  * import nothing else except relative paths.
  */
 export const LIB_FILES = {
-  runtime: "runtime.js", // runtime/index.ts; loaded first by index.html, not importable
+  runtime: "runtime.js", // runtime/index.ts as a classic script (IIFE); loaded first by index.html
+  reference: "REFERENCE.md", // copied from sdk/REFERENCE.md; served as the magic://sdk resource
   imports: {
     magic: "magic.js", // the SDK, sdk/index.ts
     preact: "preact.js",
@@ -222,6 +226,16 @@ export type RuntimeToCore =
   /** Answer to a snapshot request. */
   | { t: "snapshot"; id: number; text: string };
 
+/**
+ * What the runtime puts on `globalThis.__magic` for the SDK. The SDK's error boundary reports render
+ * errors through it, and its store helper keeps local UI state through it (in the partition's
+ * localStorage, so it survives reloads and relaunches).
+ */
+export type RuntimeGlobal = {
+  reportError(error: unknown, source: ErrorSource): void;
+  state: { get(key: string): unknown; set(key: string, value: unknown): void };
+};
+
 export type CoreToRuntime =
   /** Files changed: reload the page as `/?rev=<rev>`. M2 swaps in place instead. */
   | { t: "reload"; rev: string }
@@ -262,8 +276,6 @@ export const BRIDGE_LAUNCH_TIMEOUT_MS = 20000;
 // ───────────────────────────── MCP tools ─────────────────────────────
 
 export const MCP_SERVER = { name: "magic", resourceSdk: "magic://sdk" } as const;
-/** The `magic://sdk` resource: Markdown, at most ~2k tokens, written by the SDK task. */
-export const SDK_REFERENCE_PATH = "sdk/REFERENCE.md";
 
 /** A file write: whole contents. */
 export type FileWrite = { path: string; content: string };

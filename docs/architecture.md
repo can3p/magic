@@ -48,13 +48,13 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
 - **Runtime ↔ core.** The runtime (injected first by `index.html`) opens `/__magic/ws`, says `hello`,
   forwards console output and errors (load, window, promise, render), says `ready` once the first render
   settles, and answers `snapshot` requests with accessibility text (`a11y-text-v1`, at most 4000 chars).
-  On `reload` it reloads the page as `/?rev=<rev>`. Local UI state lives in the partition's
+  On `reload` it reloads the page as `/?rev=<rev>`. It gives the SDK `globalThis.__magic` (`RuntimeGlobal`: render-error reporting and local UI state). Local UI state lives in the partition's
   `localStorage`, so it survives reloads and relaunches.
 - **Agent ↔ core.** `magic mcp` is a stdio MCP server that only pipes: it connects to `core.sock`, sends
   the token from `core.token` (mode 0600), then passes MCP's JSON-RPC through unchanged. If the socket is
   down it starts Magic (`open -b dev.magic.app`, or `MAGIC_LAUNCH`) and retries for 20 s. The core runs
   the MCP server: eight tools (`app_list`, `app_create`, `app_read`, `app_write`, `app_snapshot`,
-  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`). The server (`core/mcp/`) only validates input and
+  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`, copied into the lib dir). The server (`core/mcp/`) only validates input and
   renders results as text; the work is `CoreOps`, implemented in `core/ops.ts`, and expected failures are
   `ToolError`s, returned to the agent as tool errors.
 - **One call per iteration.** `app_write` checks paths, applies patches (each `old` must match once) and
@@ -66,7 +66,7 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
 
 ## Toolchain
 
-One toolchain, Bun, with a single `package.json` at the root. Dependencies: Preact and `@preact/signals` (the app UI stack, Q4), isomorphic-git (app history), the MCP SDK and zod (the MCP server), Playwright (integration tests). TypeScript runs directly, without a build
+One toolchain, Bun, with a single `package.json` at the root. Dependencies: Preact and `@preact/signals` (the app UI stack, Q4), isomorphic-git (app history), the MCP SDK and zod (the MCP server), Playwright (integration tests), happy-dom (DOM unit tests). TypeScript runs directly, without a build
 step. Biome lints and formats code (`.ts`, `.tsx`, `.js`, `.json`; not Markdown), `tsc --noEmit` checks
 types, `bun test` runs tests. The Bun version is pinned in `package.json` (`packageManager`), and CI reads
 it from there.
