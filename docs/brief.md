@@ -32,17 +32,20 @@ permissions you control.
 9. **You control access.** Apps get capabilities (network hosts, API keys, files, MCP tools, devices,
    files, LLM) only through grants that you approve in UI Magic owns. The agent can request grants but
    never approve them.
-10. **Share and install apps through marketplaces.** A public marketplace, plus private ones (a company's
+10. **Apps are portable.** Any app packs into one `.magicapp` file you can AirDrop, mail or copy to a USB
+    stick, with no account and no marketplace. Moving to your other Mac takes your data along; sending to
+    a friend doesn't.
+11. **Share and install apps through marketplaces.** A public marketplace, plus private ones (a company's
     internal catalog). Installing shows the app's capabilities before anything runs. Installed apps update
     from their marketplace, and you or your agent can still change them locally (see "Distribution").
-11. **macOS first.** Then Windows or Linux, depending on demand (see `docs/open-questions.md`).
+12. **macOS first.** Then Windows or Linux, depending on demand (see `docs/open-questions.md`).
 
 ## What people will build
 
-Anything from a calculator to a dashboard over company data. The use cases fall into 13 families:
+Anything from a calculator to a dashboard over company data. The use cases fall into 14 families:
 self-contained tools, website wrappers, apps over external APIs, exploring data an agent produced,
 company tools via MCP, hardware and media, local and dev tools, AI-powered apps, ambient automation,
-personal data and OS integration, apps composing with each other, apps that agents use as tools, and data products shared with others.
+personal data and OS integration, apps composing with each other, apps that agents use as tools, data products shared with others, and apps shared live between people.
 `docs/scenarios.md` lists them with the capabilities each needs and one reference scenario per family.
 **The plan is built from capabilities, not from scenarios:** every scenario has to be reachable by
 combining the generic capabilities below.
@@ -142,6 +145,7 @@ not special-case code.
 | Devices | `midi`, `audio` (native engine; graph JSON + Faust), `serial`, `hid`, `camera`, `mic` |
 | System | `notifications`, `hotkey`, `background` (schedules, headless), file-type and URL handlers, `exec` (approved argv templates only, never a shell) |
 | Between apps | `apps.<name>.commands` (call another app), `agent.tools` (expose this app's commands to agents) |
+| Between people (M9) | `collab.docs` (shared documents), `collab.rooms` (presence and real-time messages) |
 
 **Data flow.** Capabilities are also labelled as **sources** (`mcp`, `files`, `calendar`, `clipboard`,
 `secrets`-authenticated APIs) and **sinks** (`net`, `llm`, `web.embed`, `exec`, `clipboard`). Granting a
@@ -149,12 +153,40 @@ private source and an external sink to the same app needs an explicit grant for 
 from Acme logs to api.openai.com?"), or org policy. This generalizes the egress rule for company data
 to every combination.
 
-### Distribution: marketplaces
+### Portable apps: `.magicapp` bundles
 
-- **A package** is an app folder plus `app.json` with name, version, publisher, requested capabilities
-  and the minimum Magic version. It's packed as a tarball and signed by the publisher.
+The package format comes first and everything else builds on it. Marketplaces are just indexes of
+bundles, and collaboration invites carry one.
+
+- **A bundle** is one file: the app's code, its bundled datasets, `app.json` (stable app id, name,
+  version, requested capabilities, minimum Magic version) and a signature by its author's key (Q18).
+  Optional extras are the user data and the app's git history.
+- **Export** from the launcher, the menu bar or the agent ("pack the monuments app"), with one choice:
+  - **For me, on another Mac:** includes user data and history. Grants and secrets **never** travel;
+    the new Mac asks again, and API keys are entered again or come through iCloud Keychain.
+  - **For someone else:** code and datasets only. You can attach an overlay of your user data on purpose
+    ("my picks").
+- **Send** it any way you like: AirDrop and the share sheet, mail, chat, a USB stick. No account, no
+  server, works offline.
+- **Install** by double-clicking (Magic owns the file type). An install sheet shows the author (a key
+  fingerprint and the name you gave it), what the app can do, and the dataset sizes. It's the same
+  grant UI as for agent-made apps.
+- **Updates without a marketplace.** Opening a newer bundle of the same app id, signed by the same key,
+  offers an update. Code and datasets are replaced and user data is kept (stable-id overlays). A
+  different key is treated as a different app (or a fork) and never overwrites the existing one.
+- **Install from git.** Each app is already a git repo, so `magic install <git URL>` (or "install my app
+  from github.com/me/omd") works with your own git credentials, and updates by pulling. This is the
+  cheapest path for people who already have a remote.
+- **Sharing with people who don't have Magic.** An app that needs only the runtime, its bundled
+  datasets and public `net` hosts (map tiles, for example) can be **exported as a static web bundle**:
+  HTML + JS + SQLite via WASM, with user data in the browser's storage. Host it on GitHub Pages or
+  send it as a zip. That works on a friend's phone during the open monuments weekend. Capabilities that
+  need the core degrade or are hidden in the export (Q16).
+
+### Marketplaces
+
 - **A marketplace** is an index file (`marketplace.json`) in a git repo or at any HTTPS URL, listing
-  packages and where to fetch them. That makes it cheap to host: a GitHub repo is enough. The public
+  `.magicapp` bundles and where to fetch them. That makes it cheap to host: a GitHub repo is enough. The public
   marketplace is `can3p/magic-apps`. Private ones are a company repo or an internal URL.
 - **Adding marketplaces:** in Magic, through the agent ("add the Acme marketplace"), or by org policy
   (an MDM profile), which can also *restrict* installs to approved marketplaces.
@@ -164,14 +196,41 @@ to every combination.
 - **Local changes become a fork.** Asking the agent to change an installed app creates a local fork
   that tracks upstream. Upstream updates are merged by the agent, or you keep yours. Publishing your own
   app is `magic publish` or "publish this to Acme", which opens a PR against the marketplace repo.
-- **Sharing one app directly** (a file or link) uses the same package format, installed as "unknown
-  publisher" with no pre-approved grants. Bundled datasets go along; your user data doesn't, unless you
-  attach an overlay on purpose.
-- **Sharing with people who don't have Magic.** An app that needs only the runtime, its bundled
-  datasets and public `net` hosts (map tiles, for example) can be **exported as a static web bundle**:
-  HTML + JS + SQLite via WASM, with user data in the browser's storage. Host it on GitHub Pages or
-  send it as a zip. That works on a friend's phone during the open monuments weekend. Capabilities that
-  need the core degrade or are hidden in the export (Q16).
+
+### Collaboration (later: M9; possible from the start)
+
+Not built until M9, but nothing earlier may block it. The use cases are a notes app shared with
+friends, a multiplayer game, a family shopping list, a trip planned together, and the same app on all
+your Macs.
+
+- **Two primitives, as one driver** (`collab`):
+  - **Shared documents.** User-data collections (Q17) marked as shared are synced as CRDTs
+    (Automerge or Yjs), so edits merge offline and without conflicts. This covers notes, lists and
+    planners.
+  - **Rooms.** Presence plus low-latency messages and a small shared state, for games and live
+    cursors. One player's Magic is the authority (host-authoritative), so no game server is needed.
+- **Transport is pluggable** (Q19): an end-to-end-encrypted relay (open source and self-hostable; it sees
+  only ciphertext), LAN discovery for people in the same room, and a cloud folder for syncing your own
+  devices.
+- **Invites carry the app.** An invite (a link or a file) holds the room or document id, its key, and
+  the `.magicapp` bundle or where to get it. A friend without the app installs it from the invite;
+  a friend without Magic can join from the static web export when the app allows it.
+- **People are keys** (Q18). Friends are known by key with a name you give them, so there are no
+  accounts.
+- **Grants.** Sharing is a source and a sink at once: "Notes wants to share 'Trip notes' with Anna and
+  Bob." What comes in from friends is untrusted content, the same as web pages or logs.
+- **Versions diverge.** Friends may run different versions of an app, or you may change yours with the
+  agent mid-game. Shared schemas carry a version; the agent may only make backward-compatible changes to
+  a shared schema, or bump the version and the invite asks others to update.
+
+**Seams kept from the start, so M9 is an addition, not a rewrite:**
+
+1. User data is written through SDK collections with stable ids and a recorded change feed (Q17), never
+   arbitrary SQL writes.
+2. Every install has an identity key from M4 (Q18), and every app has a stable id and signer.
+3. Bundles are self-contained, so an invite can carry one.
+4. The capability model already has a source-and-sink grant for `collab`.
+5. The runtime's state store separates local UI state (never shared) from user data (shareable).
 
 ### Security model
 
@@ -209,7 +268,7 @@ to every combination.
 
 ## Non-goals for now
 
-- Multi-user collaboration or cloud sync.
+- Collaboration and sync before M9. The seams above keep it possible.
 - Third-party drivers. Marketplaces distribute apps only. Drivers (MIDI, audio, connectors) are trusted
   code shipped inside Magic.
-- Platforms other than macOS before M8.
+- Platforms other than macOS before M10.
