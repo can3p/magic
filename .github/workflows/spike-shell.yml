@@ -58,8 +58,23 @@ jobs:
       - name: Run 0.0.1, screenshot, wait for the update to 0.0.2
         run: |
           exe=$(defaults read "$APP/Contents/Info" CFBundleExecutable)
+          # The build's .app is a self-extracting installer: run it once to install, then stop everything.
+          ("$APP/Contents/MacOS/$exe" > "$OUT/install.log" 2>&1 &)
+          for _ in $(seq 1 120); do grep -q 'Installation completed' "$OUT/install.log" && break; sleep 1; done
+          sleep 5
+          echo "--- processes after install"; ps axo pid,ppid,command | grep -i magicspike | grep -v grep || true
+          pkill -f MagicSpike || true; sleep 3
+          rm -rf "$HOME/magic-spike"
+          echo "--- installed app"; find "$HOME/Applications" "/Applications" -maxdepth 1 -iname '*magicspike*' 2>/dev/null
+          exe=$(defaults read "$APP/Contents/Info" CFBundleExecutable)
+          echo "installed executable: $exe"
           ("$APP/Contents/MacOS/$exe" > "$OUT/app-1.log" 2>&1 &)
           r1="$HOME/magic-spike/report-0.0.1.json"
+          (for _ in $(seq 1 120); do
+             if grep -q 'UpdatePreparationBusy' "$r1" 2>/dev/null; then
+               echo "--- lock holders"; find "$HOME/Library/Application Support/dev.magic.spike" -name '.electrobun-prepare.lock' -exec lsof {} \; 2>/dev/null
+               ps axo pid,ppid,command | grep -i magicspike | grep -v grep; break
+             fi; sleep 2; done) &
           for _ in $(seq 1 60); do grep -q '"ready"' "$r1" 2>/dev/null && break; sleep 1; done
           sleep 2; screencapture -x "$OUT/windows.png" || true
           for _ in $(seq 1 180); do [ -f "$HOME/magic-spike/report-0.0.2.json" ] && grep -q '"done"' "$HOME/magic-spike/report-0.0.2.json" && break; sleep 1; done
@@ -69,7 +84,10 @@ jobs:
           ls ~/Library/Logs 2>/dev/null | head > /dev/null
           echo "--- report 0.0.1"; cat "$r1" 2>/dev/null || echo "missing"
           echo "--- report 0.0.2"; cat "$HOME/magic-spike/report-0.0.2.json" 2>/dev/null || echo "missing"
+          echo "--- install log"; tail -n 30 "$OUT/install.log"
           echo "--- app log"; tail -n 80 "$OUT/app-1.log"
+          echo "--- codesign of the installed app"; codesign -dv --verbose=2 "$APP" 2>&1 | grep -v '^Executable'; codesign --verify --deep --strict "$APP" 2>&1 && echo "verify: ok"
+          echo "--- sizes"; du -sh "$APP"; ls -la "$RUNNER_TEMP/feed"
           for shot in windows after-update; do
             [ -f "$OUT/$shot.png" ] || continue
             sips -Z 1200 -s format jpeg -s formatOptions 60 "$OUT/$shot.png" --out "$OUT/$shot.jpg" >/dev/null
