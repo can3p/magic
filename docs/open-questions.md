@@ -1,0 +1,33 @@
+# Open questions
+
+Decisions the owner hasn't made yet. **Do not resolve one in code.** When answered, the answer goes where it
+applies (`docs/brief.md`, `docs/architecture.md` or a milestone file) and the question is deleted here.
+Each has a recommendation, so the owner can reply "as recommended".
+
+- **Q1. Desktop shell.** Electrobun (Bun-native, system webview, built-in delta updater, small bundles,
+  but young) or a small Swift host plus Sparkle (mature, native permission UI and Keychain, but a second
+  language). *Recommended:* Electrobun, decided by spike task S0 of M1 against these criteria: custom
+  `app://` scheme with a per-app data store, updater from GitHub Releases, tray/menu bar, signing and
+  notarization, calling native APIs (Keychain, Touch ID) via FFI or a helper. Fall back to Swift + Sparkle
+  if two criteria fail.
+- **Q2. Second platform.** Windows (WebView2 = Chromium, Credential Manager, Windows Hello, Intune:
+  strong for enterprise) or Linux (WebKitGTK, libsecret: strong for developers). *Recommended:* decide
+  after M4, by who asks.
+- **Q3. Apple Developer ID.** Signing and notarization are needed for a no-friction install and
+  auto-update. Is there an account, and whose name goes on it? Until then, M1 ships ad-hoc-signed builds
+  with a documented right-click → Open.
+- **Q4. App UI stack in the SDK.** Preact + signals with TSX (agents write it most fluently, and Bun
+  transpiles per request), Lit, or vanilla web components. *Recommended:* Preact + signals + TSX.
+- **Q5. Where apps live.** `~/Magic/apps` (visible, easy to back up and inspect) or
+  `~/Library/Application Support/Magic`. *Recommended:* `~/Magic/apps`.
+- **Q6. Agent connection.** A stdio bridge (`magic mcp`, packaged as an `.mcpb` for one-click Claude
+  Desktop install) and/or local HTTP MCP. *Recommended:* stdio first (works everywhere), HTTP in M2 for
+  clients that prefer it.
+- **Q7. License and openness.** Open source core? License? Matters for the public marketplace and for
+  contributors.
+- **Q8. Website domain.** GitHub Pages default (`can3p.github.io/magic`) or a custom domain.
+- **Q9. Update channels.** `stable` (tagged releases) and `canary` (every merge to main)?
+  *Recommended:* both from M1, with the owner on canary.
+- **Q10. Marketplace trust.** Who can publish to the public marketplace (PR review by the owner? any signed
+  publisher?), and should apps from it be able to request every capability or only a safe subset?
+  Decide before M6.

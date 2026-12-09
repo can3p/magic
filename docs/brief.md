@@ -1,0 +1,165 @@
+# Magic — project brief
+
+## The idea
+
+Ask an agent for a tool and get a working desktop app in seconds: "I need a trip planner", "give me a
+dashboard for my service", "give me buttons to shape the sound of my keyboard". The app is yours from then
+on. You can launch it like any other app, with or without the agent. Whenever you want, the agent can
+attach to it **while it runs** and change it in place without losing its state. That's the Lisp machine and
+Smalltalk experience, with an agent at the REPL.
+
+It's Claude Artifacts made local, live, and able to reach your hardware and your company's tools, under
+permissions you control.
+
+## Product requirements
+
+1. **Apps outlive the conversation.** Every app you make shows up in the Magic launcher and menu bar, and
+   can be pinned to Spotlight, the Dock or a global hotkey. It runs with no agent connected and keeps its
+   data between launches.
+2. **No browser.** Apps are native windows: floating, frameless, always on top, menu bar only, or
+   headless.
+3. **No toolchain for apps.** An app is a folder of plain files. TS/TSX is transpiled per request
+   by Bun in milliseconds. No bundler, no `node_modules`, no build step.
+4. **Live editing.** The agent changes a running app and it updates in place. Data and UI state survive the
+   change, and a broken change never replaces a working version.
+5. **Dead easy to install.** Download a `.dmg` (or `brew install --cask magic`), open it, done.
+6. **Auto-updating from day one.** Signed updates from GitHub Releases, applied in the background.
+7. **Dead easy to connect an agent.** One click in Magic connects Claude Desktop. One command connects
+   Claude Code. Any MCP client works.
+8. **An agent-optimized development loop.** One tool call per iteration: write, validate, hot swap, and
+   get the result back (errors plus a compact text snapshot) in the same response. A small, stable tool set
+   and a short SDK reference keep the tokens per app low.
+9. **You control access.** Apps get capabilities (MCP servers and tools, network hosts, MIDI, audio,
+   files, LLM) only through grants that you approve in UI Magic owns. The agent can request grants but
+   never approve them.
+10. **Share and install apps through marketplaces.** A public marketplace, plus private ones (a company's
+    internal catalog). Installing shows the app's capabilities before anything runs. Installed apps update
+    from their marketplace, and you or your agent can still change them locally (see "Distribution").
+11. **macOS first.** Then Windows or Linux, depending on demand (see `docs/open-questions.md`).
+
+## Reference scenarios
+
+These double as milestone demos and acceptance guides.
+
+- **Calculator / pomodoro / trip planner.** Ask, get a window, use it, quit, launch it again tomorrow
+  from Spotlight, then ask the agent to improve it.
+- **Service dashboard.** The company has an MCP server for logs and metrics. "Give me a dashboard for my
+  service" leads to one SSO login (first time only) and a grant sheet listing exactly the tools the app
+  uses, read-only, limited to this service. Real data shows right away, and it's refined by conversation.
+- **Keyboard sound design.** Plug in a MIDI keyboard. "Give me buttons to modify the sound" produces a
+  low-latency audio graph in the core and a floating control panel, with keyboard knobs mapped by
+  agent-driven MIDI learn.
+
+## Architecture
+
+```
+            ┌────────────────────── Magic.app (trusted) ──────────────────────┐
+            │ host:  windows, menu bar, launcher, updater, permission sheets  │
+            │ core (Bun): app registry · file store + git per app · reload bus│
+            │   capability broker · grants + audit · MCP client pool + OAuth  │
+            │   drivers: MIDI · audio engine · net · files · LLM · keychain   │
+            │   MCP server for agents  ◄── stdio bridge (`magic mcp`) / HTTP  │
+            └──────▲──────────────────────────────▲───────────────────────────┘
+                   │ typed RPC (granted caps only) │ MCP
+            ┌──────┴───────────────┐       ┌──────┴──────┐
+            │ app windows          │       │ agent       │
+            │ sandboxed webview,   │       │ (Claude     │
+            │ app://<name>/ origin │       │  Desktop /  │
+            │ runtime + SDK        │       │  Code / …)  │
+            └──────────────────────┘       └─────────────┘
+```
+
+- **Host.** A desktop shell on the system webview (WKWebView on macOS) owning windows, the menu bar,
+  the updater and permission UI. Which shell is open question Q1.
+- **Core.** A Bun process holding everything privileged. It's TypeScript run directly, with no build.
+- **App runtime.** Injected into every app window. It provides hot module swap, a state store that lives
+  outside components (persisted, so it survives swaps and relaunches), error capture, snapshots, and the
+  RPC bridge to the core.
+- **SDK.** A vetted UI kit, charts, forms and controls, served at `app://lib/`. Its reference is short
+  enough for an agent to read in full (`magic://sdk`).
+- **An app on disk** (under `~/Magic/apps/<name>/`, one git repo each):
+
+  ```
+  app.json      name, description, window options, requested capabilities
+  main.tsx      mounts the UI; views/*.tsx are hot-swappable
+  commands.ts   typed commands: palette, agent tools, buttons
+  schema.ts     data shape + migrations
+  checks.ts     smoke checks run after every change
+  ```
+
+  Data lives in a per-app SQLite store owned by the core, outside the code.
+
+### The agent loop
+
+The MCP tool set is deliberately small (around 10 tools) with compact descriptions:
+
+| Tool | Does |
+|---|---|
+| `app_list`, `app_create(name, template)` | discover, scaffold |
+| `app_read(paths)` | read source |
+| `app_write(files \| patches)` | atomic multi-file write → transpile check → hot swap → run `checks.ts` → commit; **returns** errors + text snapshot |
+| `app_snapshot(screenshot?)` | accessibility-tree text by default; image only when asked |
+| `app_eval(js)`, `app_state(get/set)`, `app_logs` | inspect the live app |
+| `app_revert(rev)`, `app_history` | undo is free |
+| `grant_request(caps)` | asks *you*; never self-approves |
+
+If a write fails validation, the error goes back to the agent and the running app keeps its last good
+version.
+
+### Distribution: marketplaces
+
+- **A package** is an app folder plus `app.json` with name, version, publisher, requested capabilities
+  and the minimum Magic version. It's packed as a tarball and signed by the publisher.
+- **A marketplace** is an index file (`marketplace.json`) in a git repo or at any HTTPS URL, listing
+  packages and where to fetch them. That makes it cheap to host: a GitHub repo is enough. The public
+  marketplace is `can3p/magic-apps`. Private ones are a company repo or an internal URL.
+- **Adding marketplaces:** in Magic, through the agent ("add the Acme marketplace"), or by org policy
+  (an MDM profile), which can also *restrict* installs to approved marketplaces.
+- **Installing** shows a capability sheet before first run, the same grant UI as for agent-made apps.
+  A private marketplace that org policy trusts can pre-approve grants for its signed apps (for example
+  the blessed company dashboard).
+- **Local changes become a fork.** Asking the agent to change an installed app creates a local fork
+  that tracks upstream. Upstream updates are merged by the agent, or you keep yours. Publishing your own
+  app is `magic publish` or "publish this to Acme", which opens a PR against the marketplace repo.
+- **Sharing one app directly** (a file or link) uses the same package format, installed as "unknown
+  publisher" with no pre-approved grants.
+
+### Security model
+
+- **Generated code never runs in Bun.** UI runs in a sandboxed webview: its own `app://` origin and data
+  store, a strict CSP, no navigation, no remote origins. Headless logic runs in a QuickJS-in-WASM sandbox.
+  DSP uses Faust or graph JSON, which has no I/O by construction.
+- **Capabilities are declared in `app.json`, approved by you, and enforced by the core.** Grants are
+  per (app, server/driver, tool, argument constraints, foreground/background). Write and destructive MCP
+  tools need confirmation on every call.
+- **Information flow.** An app holding company data loses network egress outside its trust domain. Its
+  LLM calls go only through the core to approved endpoints. Content an app or agent reads (logs, pages) is
+  untrusted, so sessions that read it can't write or request grants without confirmation.
+- **Secrets stay in the core** (Keychain). OAuth 2.1 for MCP servers goes through the system browser's
+  SSO. Apps never see a token.
+- **Permission UI is Magic's own** (a native sheet or core-owned window chrome), so apps can't spoof it.
+  Touch ID guards sensitive grants. A central window lists apps × grants, with an audit log and revoke.
+- **Org policy.** Approved servers and egress rules can be set through a macOS configuration profile
+  (MDM).
+
+## Engineering principles
+
+- **The repo is the memory.** Plans, decisions and status live in files, so any new session, or a
+  coordinator running several sessions, picks up where the last one stopped. See
+  `docs/implementation-plan.md`.
+- **Docs describe the present** and change in the same diff as the code. The website is generated from
+  `docs/`.
+- **Every feature has a guide** (`docs/guide/`) with "Try it" steps that a person or an agent can follow
+  to see it working. Guides are the acceptance tests the owner runs.
+- **Token economy.** Quiet scripts (one line on success), skills loaded on demand, tiered models, short
+  subagent reports, and no re-reading.
+- **Measure the agent experience.** An eval harness (`evals/`) runs fixed prompts against the MCP server
+  and records success, tool calls, tokens and time to a working app. A change to the SDK or tools must not
+  make these worse. If a cheap model can build the reference apps, the SDK is good.
+
+## Non-goals for now
+
+- Multi-user collaboration or cloud sync.
+- Third-party drivers. Marketplaces distribute apps only. Drivers (MIDI, audio, connectors) are trusted
+  code shipped inside Magic.
+- Platforms other than macOS before M7.
