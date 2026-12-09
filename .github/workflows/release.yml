@@ -1,65 +1,50 @@
-# Every push to main:
-# - release-please keeps a release PR open from the conventional commits; merging it tags vX.Y.Z and creates
-#   the GitHub Release, and the macOS job attaches the build to it;
-# - otherwise the macOS job refreshes the `canary` prerelease with a build of this commit.
+# Two channels, both GitHub Releases with the macOS build attached as Magic-macos.zip:
+# - canary: every push to main refreshes the `canary` prerelease (a moving tag) with a build of that commit;
+# - releases: publish a release in GitHub's UI (Releases → Draft a new release, tag vX.Y.Z); this workflow
+#   then builds that tag and attaches the build to it.
 # The build is a placeholder until M1 makes the signed dmg; keep the asset name when replacing it.
 name: Release
 
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release-please:
-    runs-on: ubuntu-latest
-    outputs:
-      created: ${{ steps.rp.outputs.release_created }}
-      tag: ${{ steps.rp.outputs.tag_name }}
-    steps:
-      - id: rp
-        uses: googleapis/release-please-action@v4
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-
   build-macos:
-    needs: release-please
-    # A failed release-please (e.g. it may not open its PR) must not stop the canary.
-    if: ${{ !cancelled() }}
     runs-on: macos-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      CREATED: ${{ needs.release-please.outputs.created }}
-      TAG: ${{ needs.release-please.outputs.tag }}
+      TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
       - name: Version
         run: |
-          if [ "$CREATED" = "true" ]; then v="${TAG#v}"; else v="0.0.0-canary.$(date -u +%Y%m%d%H%M).${GITHUB_SHA::7}"; fi
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::release tags look like v1.2.3, got $TAG"; exit 1; }
+            v="${TAG#v}"
+          else
+            v="0.0.0-canary.$(date -u +%Y%m%d%H%M).${GITHUB_SHA::7}"
+          fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
       - name: Build (placeholder)
         run: |
           mkdir -p dist/Magic
           printf 'Magic %s (%s)\nPlaceholder build: the real app arrives in M1.\n' "$VERSION" "$GITHUB_SHA" > dist/Magic/README.txt
           (cd dist && ditto -c -k --keepParent Magic "Magic-macos.zip")
-      - name: Attach to the release
-        if: env.CREATED == 'true'
+      - name: Publish release
+        if: github.event_name == 'release'
         run: gh release upload "$TAG" dist/Magic-macos.zip --clobber
       - name: Publish canary
-        if: env.CREATED != 'true'
+        if: github.event_name == 'push'
         run: |
           git tag -f canary "$GITHUB_SHA"
           git push -f origin refs/tags/canary

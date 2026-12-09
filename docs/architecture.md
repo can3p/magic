@@ -37,11 +37,8 @@ points at `releases/latest`, which skips canary prereleases.
 |---|---|---|
 | `ci.yml` | PRs, pushes to `main` | `bun run check-q` on Ubuntu, Bun's install cache keyed on `bun.lock`. Logs uploaded on failure. |
 | `pages.yml` | pushes to `main` | Builds the site and deploys it to GitHub Pages. |
-| `release.yml` | pushes to `main` | release-please keeps a release PR from the conventional commits; merging it tags `vX.Y.Z` and creates the release, and a macOS job attaches `Magic-macos.zip`. Any other push refreshes the `canary` prerelease (a moving tag) with a build of that commit. |
+| `release.yml` | pushes to `main`; a published release | A push refreshes the `canary` prerelease (a moving tag) with a macOS build of that commit. Publishing a release in GitHub's UI (tag `vX.Y.Z`) builds that tag and attaches the build to it. Both attach `Magic-macos.zip`. |
 
-The macOS build is a placeholder zip until M1 makes the signed dmg. Versions come from release-please
-(`release-please-config.json`, `.release-please-manifest.json`, `package.json`'s `version`); the first
-release is 0.1.0. The canary build runs even when release-please fails.
+The macOS build is a placeholder zip until M1 makes the signed dmg. A release's version is its tag; the repo holds no version or changelog: the tags and releases are the record.
 
-Repository settings these rely on: Pages source set to "GitHub Actions", and Actions allowed to create
-pull requests (Settings → Actions → General) so release-please can open its PR.
+Repository setting these rely on: Pages source set to "GitHub Actions".
