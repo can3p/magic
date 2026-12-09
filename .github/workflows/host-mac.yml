@@ -25,7 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Bun version from package.json
-        run: echo "BUN_VERSION=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)" >> "$GITHUB_ENV"
+        run: |
+          echo "BUN_VERSION=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)" >> "$GITHUB_ENV"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
