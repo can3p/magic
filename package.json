@@ -1,0 +1,15 @@
+{
+  "name": "magic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-q": "bun tools/qrun.ts check",
+    "test-q": "bun tools/qrun.ts test",
+    "lint-q": "bun tools/qrun.ts lint"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
