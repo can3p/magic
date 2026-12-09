@@ -61,7 +61,7 @@ jobs:
           ("$APP/Contents/MacOS/$exe" > "$OUT/app-1.log" 2>&1 &)
           r1="$HOME/magic-spike/report-0.0.1.json"
           for _ in $(seq 1 60); do grep -q '"ready"' "$r1" 2>/dev/null && break; sleep 1; done
-          screencapture -x "$OUT/windows.png" || true
+          sleep 2; screencapture -x "$OUT/windows.png" || true
           for _ in $(seq 1 180); do [ -f "$HOME/magic-spike/report-0.0.2.json" ] && grep -q '"done"' "$HOME/magic-spike/report-0.0.2.json" && break; sleep 1; done
           screencapture -x "$OUT/after-update.png" || true
           cp "$HOME"/magic-spike/*.json "$OUT/" 2>/dev/null || true
@@ -70,6 +70,11 @@ jobs:
           echo "--- report 0.0.1"; cat "$r1" 2>/dev/null || echo "missing"
           echo "--- report 0.0.2"; cat "$HOME/magic-spike/report-0.0.2.json" 2>/dev/null || echo "missing"
           echo "--- app log"; tail -n 80 "$OUT/app-1.log"
+          for shot in windows after-update; do
+            [ -f "$OUT/$shot.png" ] || continue
+            sips -Z 1200 -s format jpeg -s formatOptions 60 "$OUT/$shot.png" --out "$OUT/$shot.jpg" >/dev/null
+            echo "--- BEGIN $shot.jpg"; base64 -i "$OUT/$shot.jpg" | fold -w 4000; echo "--- END $shot.jpg"
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with:

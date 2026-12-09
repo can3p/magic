@@ -52,66 +52,77 @@ async function main() {
   record("version", true, { version: local.version, channel: local.channel, pid: process.pid });
 
   // Dynamic responses from the Bun process: per-app origins on localhost (no custom scheme API).
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(req) {
+  const requests: string[] = [];
+  const handler = async (req: Request) => {
       const url = new URL(req.url);
+      requests.push(`${req.method} ${req.headers.get("host")}${url.pathname}${url.search}`);
       if (req.method === "POST" && url.pathname === "/report") {
         pageReports.push(await req.json());
         return new Response("ok");
       }
       const host = req.headers.get("host") ?? "";
       return new Response(PAGE(`served for ${host}`), { headers: { "content-type": "text/html" } });
-    },
-  });
+  };
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: handler });
+  const server2 = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: handler });
   const port = server.port;
+  const port2 = server2.port;
+  const events: string[] = [];
+  const watch = (name: string, w: BrowserWindow | BrowserView) => {
+    const v = ("webview" in w ? w.webview : w) as unknown as { on: (e: string, f: (ev: unknown) => void) => void };
+    for (const e of ["did-navigate", "dom-ready", "did-fail-load", "will-navigate"]) {
+      try {
+        v.on(e, (ev) => events.push(`${name} ${e} ${JSON.stringify((ev as { data?: unknown })?.data ?? "")}`.slice(0, 300)));
+      } catch {}
+    }
+  };
+  const open = (name: string, url: string, x: number, y: number) => {
+    const w = new BrowserWindow({ title: name, url, frame: { x, y, width: 380, height: 220 } });
+    watch(name, w);
+    return w;
+  };
 
   await attempt("views-scheme-window", () => {
     new BrowserWindow({ title: "views", url: "views://mainview/index.html", frame: { x: 40, y: 60, width: 420, height: 260 } });
     return "window created";
   });
 
-  let hello: BrowserWindow | undefined;
-  await attempt("subdomain-origin", async () => {
-    hello = new BrowserWindow({
-      title: "hello app",
-      url: `http://hello.localhost:${port}/?tag=hello1`,
-      frame: { x: 480, y: 60, width: 420, height: 260 },
+  let main: BrowserWindow | undefined;
+  for (const [i, [name, url]] of [
+    ["localhost", `http://localhost:${port}/?tag=localhost`],
+    ["loopback-ip", `http://127.0.0.1:${port}/?tag=loopback-ip`],
+    ["subdomain", `http://hello.localhost:${port}/?tag=subdomain`],
+  ].entries()) {
+    await attempt(`origin-${name}`, async () => {
+      const w = open(name ?? "", url ?? "", 40 + i * 400, 60);
+      if (name === "loopback-ip") main = w;
+      return await waitReport(name ?? "", 10000);
     });
-    return await waitReport("hello1");
-  });
+  }
 
   await attempt("localstorage-persists-across-reload", async () => {
-    hello?.webview.loadURL(`http://hello.localhost:${port}/?tag=hello2`);
-    const r = await waitReport("hello2");
-    if (r.n !== 2) throw new Error(`expected n=2 after reload, got ${r.n}`);
+    main?.webview.loadURL(`http://127.0.0.1:${port}/?tag=reload`);
+    const r = await waitReport("reload");
+    if (r.n < 2) throw new Error(`expected n>=2 after reload, got ${r.n}`);
     return r;
   });
 
-  await attempt("second-origin-isolated", async () => {
-    new BrowserWindow({
-      title: "other app",
-      url: `http://other.localhost:${port}/?tag=other1`,
-      frame: { x: 40, y: 360, width: 420, height: 260 },
-    });
-    const r = await waitReport("other1");
-    if (r.n !== 1) throw new Error(`other origin saw hello's storage: n=${r.n}`);
+  await attempt("second-port-isolated", async () => {
+    open("port2", `http://127.0.0.1:${port2}/?tag=port2`, 40, 320);
+    const r = await waitReport("port2");
+    if (r.n !== 1) throw new Error(`other port saw the first port's storage: n=${r.n}`);
     return r;
   });
 
   await attempt("partition-isolates-same-origin", async () => {
-    const host = new BrowserWindow({
-      title: "partition",
-      html: "<body></body>",
-      frame: { x: 480, y: 360, width: 420, height: 260 },
-    });
-    new BrowserView({
+    const host = new BrowserWindow({ title: "partition", html: "<body></body>", frame: { x: 440, y: 320, width: 380, height: 220 } });
+    const view = new BrowserView({
       windowId: host.id,
       partition: "persist:spike-p1",
-      url: `http://hello.localhost:${port}/?tag=part1`,
-      frame: { x: 0, y: 0, width: 420, height: 260 },
+      url: `http://127.0.0.1:${port}/?tag=part1`,
+      frame: { x: 0, y: 0, width: 380, height: 220 },
     } as never);
+    watch("partition", view);
     const r = await waitReport("part1");
     if (r.n !== 1) throw new Error(`partition shared the default store: n=${r.n}`);
     return r;
@@ -145,6 +156,8 @@ async function main() {
     return { CFAbsoluteTimeGetCurrent: t };
   });
 
+  record("server-requests", true, requests);
+  record("webview-events", true, events);
   record("ready", true, "screenshot now");
   await sleep(4000);
 
@@ -155,10 +168,16 @@ async function main() {
       return u;
     });
     await attempt("updater-download", async () => {
-      await Updater.downloadUpdate();
-      const info = Updater.updateInfo();
-      if (!info.updateReady) throw new Error(`not ready: ${JSON.stringify(info)}`);
-      return info;
+      const tries: string[] = [];
+      const started = Date.now();
+      for (let i = 0; i < 24; i++) {
+        await Updater.downloadUpdate();
+        const info = Updater.updateInfo();
+        tries.push(`${Math.round((Date.now() - started) / 1000)}s: ready=${info.updateReady} ${info.error}`);
+        if (info.updateReady) return { tries, info };
+        await sleep(5000);
+      }
+      throw new Error(`never ready: ${tries.join(" | ")}`);
     });
     await attempt("updater-apply", async () => {
       record("applying", true, "the app should relaunch as 0.0.2");
