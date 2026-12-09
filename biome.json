@@ -7,15 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": [
-      "**/*.ts",
-      "**/*.tsx",
-      "**/*.js",
-      "**/*.json",
-      "!**/node_modules",
-      "!site",
-      "!.release-please-manifest.json"
-    ]
+    "includes": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.json", "!**/node_modules", "!site"]
   },
   "formatter": {
     "enabled": true,
