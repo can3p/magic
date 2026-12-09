@@ -1,0 +1,6 @@
+{
+  "name": "calculator",
+  "title": "Calculator",
+  "description": "Add, subtract, multiply and divide",
+  "window": { "width": 320, "height": 420 }
+}
