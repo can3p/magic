@@ -76,7 +76,8 @@ details with `SendMessage`, never by reading the subagent's files whole.
    as OK, weak (passes whether or not the behavior works), duplicate, or unfailable, with a fix for each.
    Send the fixes back before committing.
 
-Then commit the task with explicit paths, set its `State` to `done <short sha>` in the milestone file,
+Then commit the task with explicit paths and a conventional message (`feat(core): …`, `fix: …`,
+`chore(ci): …`; release-please builds versions and the changelog from them), set its `State` to `done <short sha>` in the milestone file,
 commit that, and push. A new session must be able to resume from the table alone.
 
 ## 6. Bugs outside the task
