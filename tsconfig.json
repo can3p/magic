@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "site", ".q", "spikes"]
+  "exclude": ["node_modules", "site", ".q", "spikes", "host/app"]
 }

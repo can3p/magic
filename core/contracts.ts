@@ -410,3 +410,21 @@ export const TOOLS: Record<ToolName, { description: string; inputSchema: JsonSch
     inputSchema: { type: "object", properties: { name, rev: str() }, required: ["name", "rev"] },
   },
 };
+
+// ───────────────────────────── Core operations (core ↔ its MCP server) ─────────────────────────────
+
+/**
+ * What the core does for each tool. Implemented by the core (`core/ops.ts`), called by the MCP server
+ * (`core/mcp/`), which only validates input shapes against TOOLS and renders results as text.
+ */
+export type CoreOps = { [K in ToolName]: (input: ToolInputs[K]) => Promise<ToolResults[K]> };
+
+/** An expected failure (unknown app, bad name, app exists): the MCP server returns it with isError. */
+export class ToolError extends Error {
+  override name = "ToolError";
+}
+
+/** `core/mcp/index.ts` exports `startBridge`: listen on Paths.socket for `magic mcp` connections. */
+export type StartBridge = (opts: { ops: CoreOps; paths: Paths; version: string }) => Promise<{
+  close(): Promise<void>;
+}>;

@@ -8,7 +8,9 @@ contracts are fixed in `core/contracts.ts` and described under [Processes and co
 
 The host is [Electrobun](https://electrobun.dev) 2.x: a Bun main process on the system webview
 (WKWebView), with a tray, an updater fed from static files (GitHub Releases) and ad-hoc or Developer ID
-signing. Its SDK and build tools come through Hutch (`hutch electrobun build`), not npm. Chosen over Swift +
+signing. Its SDK and build tools come through Hutch (`hutch electrobun build`), not npm, so the Electrobun project
+lives in `host/app/`, which `tsc` skips; host logic that can run without Electrobun sits beside it in
+`host/` and is tested on Linux. Chosen over Swift +
 Sparkle to keep one language (spike S0, M1).
 
 Electrobun can't register a custom URL scheme that answers dynamically, so apps are not `app://` origins.
@@ -52,7 +54,9 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
   the token from `core.token` (mode 0600), then passes MCP's JSON-RPC through unchanged. If the socket is
   down it starts Magic (`open -b dev.magic.app`, or `MAGIC_LAUNCH`) and retries for 20 s. The core runs
   the MCP server: eight tools (`app_list`, `app_create`, `app_read`, `app_write`, `app_snapshot`,
-  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`).
+  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`). The server (`core/mcp/`) only validates input and
+  renders results as text; the work is `CoreOps`, implemented in `core/ops.ts`, and expected failures are
+  `ToolError`s, returned to the agent as tool errors.
 - **One call per iteration.** `app_write` checks paths, applies patches (each `old` must match once) and
   transpiles everything before saving anything; a failure saves nothing. Then it commits, tells the
   window to reload, waits up to 8 s for `ready`, and returns the rev, the page's errors and a snapshot.
