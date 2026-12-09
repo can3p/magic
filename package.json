@@ -5,7 +5,8 @@
   "scripts": {
     "check-q": "bun tools/qrun.ts check",
     "test-q": "bun tools/qrun.ts test",
-    "lint-q": "bun tools/qrun.ts lint"
+    "lint-q": "bun tools/qrun.ts lint",
+    "site": "bun website/build.ts --out site"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
