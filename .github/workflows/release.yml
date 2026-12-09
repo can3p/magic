@@ -33,6 +33,8 @@ jobs:
 
   build-macos:
     needs: release-please
+    # A failed release-please (e.g. it may not open its PR) must not stop the canary.
+    if: ${{ !cancelled() }}
     runs-on: macos-latest
     env:
       GH_TOKEN: ${{ github.token }}

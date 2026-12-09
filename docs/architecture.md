@@ -40,7 +40,8 @@ points at `releases/latest`, which skips canary prereleases.
 | `release.yml` | pushes to `main` | release-please keeps a release PR from the conventional commits; merging it tags `vX.Y.Z` and creates the release, and a macOS job attaches `Magic-macos.zip`. Any other push refreshes the `canary` prerelease (a moving tag) with a build of that commit. |
 
 The macOS build is a placeholder zip until M1 makes the signed dmg. Versions come from release-please
-(`release-please-config.json`, `.release-please-manifest.json`, `package.json`'s `version`).
+(`release-please-config.json`, `.release-please-manifest.json`, `package.json`'s `version`); the first
+release is 0.1.0. The canary build runs even when release-please fails.
 
 Repository settings these rely on: Pages source set to "GitHub Actions", and Actions allowed to create
 pull requests (Settings → Actions → General) so release-please can open its PR.
