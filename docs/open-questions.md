@@ -26,8 +26,8 @@ Each has a recommendation, so the owner can reply "as recommended".
 - **Q7. License and openness.** Open source core? License? Matters for the public marketplace and for
   contributors.
 - **Q8. Website domain.** GitHub Pages default (`can3p.github.io/magic`) or a custom domain.
-- **Q9. Update channels.** `stable` (tagged releases) and `canary` (every merge to main)?
-  *Recommended:* both from M1, with the owner on canary.
+- **Q9. Update channels.** Only `stable` (published releases) for now: macOS Actions minutes on the free
+  plan don't cover a build per merge. Add `canary` (every merge to main) when minutes allow?
 - **Q10. Marketplace trust.** Who can publish to the public marketplace (PR review by the owner? any signed
   publisher?), and should apps from it be able to request every capability or only a safe subset?
   Decide before M8.
