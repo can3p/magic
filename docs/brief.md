@@ -39,10 +39,10 @@ permissions you control.
 
 ## What people will build
 
-Anything from a calculator to a dashboard over company data. The use cases fall into 12 families:
+Anything from a calculator to a dashboard over company data. The use cases fall into 13 families:
 self-contained tools, website wrappers, apps over external APIs, exploring data an agent produced,
 company tools via MCP, hardware and media, local and dev tools, AI-powered apps, ambient automation,
-personal data and OS integration, apps composing with each other, and apps that agents use as tools.
+personal data and OS integration, apps composing with each other, apps that agents use as tools, and data products shared with others.
 `docs/scenarios.md` lists them with the capabilities each needs and one reference scenario per family.
 **The plan is built from capabilities, not from scenarios:** every scenario has to be reachable by
 combining the generic capabilities below.
