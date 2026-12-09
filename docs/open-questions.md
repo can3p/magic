@@ -30,4 +30,15 @@ Each has a recommendation, so the owner can reply "as recommended".
   *Recommended:* both from M1, with the owner on canary.
 - **Q10. Marketplace trust.** Who can publish to the public marketplace (PR review by the owner? any signed
   publisher?), and should apps from it be able to request every capability or only a safe subset?
-  Decide before M6.
+  Decide before M7.
+- **Q11. `exec` at all?** Command templates (exact argv you approve) unlock local and dev tools, but
+  they're the riskiest capability. *Recommended:* yes, in M6, templates only, each one approved with
+  Touch ID, never from marketplace apps without a per-install grant.
+- **Q12. Data engine for exploration.** SQLite (built into Bun, already used for app storage) or
+  DuckDB-wasm in the app sandbox (Parquet/CSV analytics with no native code). *Recommended:* both. SQLite
+  for app state, DuckDB-wasm in the SDK for scenario 4.
+- **Q13. Website wrappers and site terms.** Skin mode with your own login is personal use. Should
+  marketplace apps be allowed to wrap third-party sites, and with what review? Decide before M7.
+- **Q14. LLM for apps.** Whose key or plan pays for `llm` calls (yours via the Claude API, a local model,
+  either per app), and the default budget? *Recommended:* the owner's API key in the Keychain, a monthly
+  budget per app, and local models via `net` to localhost.

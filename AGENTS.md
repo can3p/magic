@@ -5,7 +5,7 @@ This file is loaded into every session, so it holds only what every task needs.
 
 | Need | Read |
 |---|---|
-| What we build and why | `docs/brief.md` |
+| What we build and why | `docs/brief.md`; use cases and the capabilities they need: `docs/scenarios.md` |
 | What's planned, how work is run | `docs/implementation-plan.md`, then only your milestone's `docs/plan/<id>.md` |
 | Undecided questions (never resolve one in code) | `docs/open-questions.md` |
 | How it is built | `docs/architecture.md` (from M0) |

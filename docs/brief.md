@@ -29,7 +29,7 @@ permissions you control.
 8. **An agent-optimized development loop.** One tool call per iteration: write, validate, hot swap, and
    get the result back (errors plus a compact text snapshot) in the same response. A small, stable tool set
    and a short SDK reference keep the tokens per app low.
-9. **You control access.** Apps get capabilities (MCP servers and tools, network hosts, MIDI, audio,
+9. **You control access.** Apps get capabilities (network hosts, API keys, files, MCP tools, devices,
    files, LLM) only through grants that you approve in UI Magic owns. The agent can request grants but
    never approve them.
 10. **Share and install apps through marketplaces.** A public marketplace, plus private ones (a company's
@@ -37,18 +37,15 @@ permissions you control.
     from their marketplace, and you or your agent can still change them locally (see "Distribution").
 11. **macOS first.** Then Windows or Linux, depending on demand (see `docs/open-questions.md`).
 
-## Reference scenarios
+## What people will build
 
-These double as milestone demos and acceptance guides.
-
-- **Calculator / pomodoro / trip planner.** Ask, get a window, use it, quit, launch it again tomorrow
-  from Spotlight, then ask the agent to improve it.
-- **Service dashboard.** The company has an MCP server for logs and metrics. "Give me a dashboard for my
-  service" leads to one SSO login (first time only) and a grant sheet listing exactly the tools the app
-  uses, read-only, limited to this service. Real data shows right away, and it's refined by conversation.
-- **Keyboard sound design.** Plug in a MIDI keyboard. "Give me buttons to modify the sound" produces a
-  low-latency audio graph in the core and a floating control panel, with keyboard knobs mapped by
-  agent-driven MIDI learn.
+Anything from a calculator to a dashboard over company data. The use cases fall into 12 families:
+self-contained tools, website wrappers, apps over external APIs, exploring data an agent produced,
+company tools via MCP, hardware and media, local and dev tools, AI-powered apps, ambient automation,
+personal data and OS integration, apps composing with each other, and apps that agents use as tools.
+`docs/scenarios.md` lists them with the capabilities each needs and one reference scenario per family.
+**The plan is built from capabilities, not from scenarios:** every scenario has to be reachable by
+combining the generic capabilities below.
 
 ## Architecture
 
@@ -106,6 +103,28 @@ The MCP tool set is deliberately small (around 10 tools) with compact descriptio
 If a write fails validation, the error goes back to the agent and the running app keeps its last good
 version.
 
+### Capability model
+
+An app can do nothing outside its sandbox except through **capabilities**. Each one is a core **driver**
+with the same shape: a manifest key, grant sheet text, an RPC API, an SDK wrapper, an audit entry, a
+fixture, a guide and an eval prompt. A new kind of use case means a new driver, built from the recipe,
+not special-case code.
+
+| Group | Capabilities |
+|---|---|
+| Reach out | `net` (host allowlist; requests go through the core, so there's no CORS), `web.embed` (a remote site in an isolated webview with injected CSS/JS), `mcp` (server, tool, argument constraints), `llm` |
+| Credentials | `secrets` (a key in the Keychain, injected into requests for its host only), `oauth` (generic OAuth 2.1, for MCP servers and plain APIs) |
+| Local data | `files` (user- or agent-proposed paths; read, write, watch; link or import), `calendar` / `contacts` / `reminders`, `clipboard` |
+| Devices | `midi`, `audio` (native engine; graph JSON + Faust), `serial`, `hid`, `camera`, `mic` |
+| System | `notifications`, `hotkey`, `background` (schedules, headless), file-type and URL handlers, `exec` (approved argv templates only, never a shell) |
+| Between apps | `apps.<name>.commands` (call another app), `agent.tools` (expose this app's commands to agents) |
+
+**Data flow.** Capabilities are also labelled as **sources** (`mcp`, `files`, `calendar`, `clipboard`,
+`secrets`-authenticated APIs) and **sinks** (`net`, `llm`, `web.embed`, `exec`, `clipboard`). Granting a
+private source and an external sink to the same app needs an explicit grant for that *pair* ("send data
+from Acme logs to api.openai.com?"), or org policy. This generalizes the egress rule for company data
+to every combination.
+
 ### Distribution: marketplaces
 
 - **A package** is an app folder plus `app.json` with name, version, publisher, requested capabilities
@@ -127,16 +146,17 @@ version.
 ### Security model
 
 - **Generated code never runs in Bun.** UI runs in a sandboxed webview: its own `app://` origin and data
-  store, a strict CSP, no navigation, no remote origins. Headless logic runs in a QuickJS-in-WASM sandbox.
+  store, a strict CSP, no navigation, no remote origins. Embedded sites (`web.embed`) get a separate
+  webview with their own origin and cookie jar, and reach the app only through a narrow message channel. Headless logic runs in a QuickJS-in-WASM sandbox.
   DSP uses Faust or graph JSON, which has no I/O by construction.
 - **Capabilities are declared in `app.json`, approved by you, and enforced by the core.** Grants are
   per (app, server/driver, tool, argument constraints, foreground/background). Write and destructive MCP
   tools need confirmation on every call.
-- **Information flow.** An app holding company data loses network egress outside its trust domain. Its
-  LLM calls go only through the core to approved endpoints. Content an app or agent reads (logs, pages) is
-  untrusted, so sessions that read it can't write or request grants without confirmation.
-- **Secrets stay in the core** (Keychain). OAuth 2.1 for MCP servers goes through the system browser's
-  SSO. Apps never see a token.
+- **Information flow** follows the source and sink pairs above. Content an app or agent reads (logs,
+  web pages, files) is untrusted, so agent sessions that read it can't write or request grants without
+  confirmation.
+- **Secrets stay in the core** (Keychain). OAuth goes through the system browser's SSO. Apps never see a
+  key or token: the core injects it into requests for the host it belongs to.
 - **Permission UI is Magic's own** (a native sheet or core-owned window chrome), so apps can't spoof it.
   Touch ID guards sensitive grants. A central window lists apps × grants, with an audit log and revoke.
 - **Org policy.** Approved servers and egress rules can be set through a macOS configuration profile
@@ -162,4 +182,4 @@ version.
 - Multi-user collaboration or cloud sync.
 - Third-party drivers. Marketplaces distribute apps only. Drivers (MIDI, audio, connectors) are trusted
   code shipped inside Magic.
-- Platforms other than macOS before M7.
+- Platforms other than macOS before M8.

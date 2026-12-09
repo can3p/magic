@@ -14,12 +14,17 @@ Only the next one or two milestones are planned in detail; the rest are outlines
 | M0 | **Foundations**: repo, CI, docs site, release pipeline skeleton, agent process (skills, prompts, hooks) | A PR runs CI; merging publishes the site | — |
 | M1 | **Walking skeleton**: host + core + runtime + MCP bridge + signed dmg + auto-update | Clean Mac: install from the site → "Connect Claude Desktop" → "make me a pomodoro timer" → window in < 60 s → quit, relaunch from the launcher without the agent → publish a release → app updates itself | M0 |
 | M2 | **Live loop**: state-preserving hot swap, validated atomic writes, checks, history/revert, SDK v0, per-app SQLite, Spotlight/Dock/hotkey entries, eval harness | Trip planner built and changed 10× while open, nothing lost; eval baseline recorded | M1 |
-| M3 | **Capabilities & sandbox**: manifest, broker, native grant sheets, Touch ID, Apps × Grants window, audit, CSP/egress, QuickJS sandbox for headless logic | Guide walks through approving, using and revoking each capability | M1 (∥ M2 once M1 fixes the RPC contract) |
-| M4 | **MCP connectors**: client pool, OAuth 2.1 via the system browser, Keychain, per-tool and argument grants, taint and egress rules, chart kit | Service dashboard against a fake observability MCP server shipped in `fixtures/` | M2, M3 |
-| M5 | **Hardware**: MIDI driver, native audio engine (graph JSON + Faust), MIDI learn | Keyboard sound-design scenario | M2, M3 (∥ M4) |
-| M6 | **Marketplaces**: package format and signing, `marketplace.json`, public `magic-apps` repo, private marketplaces, org policy, fork-and-track updates, `magic publish` | Install the calculator from the public marketplace; add a private one; fork and update | M3 (∥ M4, M5) |
-| M7 | **Ambient**: ⌘K "improve this" with a built-in agent, background jobs, notifications, headless apps | "Ping me when error rate > 2%" | M4 |
-| M8 | **Second platform**: Windows or Linux (Q2) | Same M1 guide on the new OS | M3 |
+| M3 | **Capability platform**: manifest, broker, grant sheets, Touch ID, Apps × Grants window, audit, CSP, the **driver recipe**, and the first drivers: `net`, `files`, `notifications` | Scenarios 2 (data mode) and 4, plus a keyless API app | M1 (∥ M2 once M1 fixes the RPC contract) |
+| M4 | **Credentials & external services**: `secrets` injection, generic OAuth, `mcp` client pool, `llm`, `web.embed`, source/sink data-flow grants | Scenarios 2 (skin, logged in), 3, 5 and 8's LLM half, against fixtures | M3 |
+| M5 | **Devices**: `midi`, native `audio` engine, `serial`, `hid`, `camera`, `mic`; one driver per task from the recipe | Scenario 6, plus a serial plotter | M3 (∥ M4) |
+| M6 | **OS & ambient**: `background`/headless, `clipboard`, `hotkey`, EventKit, file and URL handlers, `exec` templates, `apps.*` commands, apps as agent tools, ⌘K built-in agent | Scenarios 7–12 | M3 (∥ M4, M5); ⌘K after M4 |
+| M7 | **Marketplaces**: package format and signing, `marketplace.json`, public `magic-apps`, private marketplaces, org policy, fork-and-track updates, `magic publish` | Install from public, add private, fork and update | M3 (∥ M4–M6) |
+| M8 | **Second platform**: Windows or Linux (Q2); drivers ported by the same recipe | M1 demo and scenarios 1–5 on the new OS | M4 |
+
+Scenarios, families and the capability each needs are in `docs/scenarios.md`. A milestone isn't done
+until every reference scenario it unlocks passes as an eval (in CI, against `fixtures/`) and as a guide
+(the owner, on a Mac). A new use case that no capability covers is added to `docs/scenarios.md` and
+planned as a driver, never as a special case.
 
 The critical path to a working prototype is **M0 → M1**, and M1 is deliberately thin: no permissions
 (nothing generated can reach anything privileged yet), no connectors, and an SDK with just enough to make
