@@ -4,6 +4,10 @@
   "include-component-in-tag": false,
   "bump-minor-pre-major": true,
   "packages": {
-    ".": { "package-name": "magic", "changelog-path": "CHANGELOG.md" }
+    ".": {
+      "package-name": "magic",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    }
   }
 }
