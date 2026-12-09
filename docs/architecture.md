@@ -1,8 +1,8 @@
 # Architecture
 
 How Magic is built, as it is now. What it should become is in [the brief](brief.md); what's next is in
-[the plan](implementation-plan.md). There is no product code yet: M1 adds the host, core, runtime and
-SDK, and this file grows with them.
+[the plan](implementation-plan.md). M1 is adding the host, core, runtime and SDK; their
+contracts are fixed in `core/contracts.ts` and described under [Processes and contracts](#processes-and-contracts).
 
 ## Desktop shell
 
@@ -16,9 +16,53 @@ The core serves each app on a loopback port of its own (`http://127.0.0.1:<port>
 its own origin, and each app window gets its own storage partition. Builds are ad-hoc signed until there
 is an Apple Developer ID (Q3).
 
+## Processes and contracts
+
+The types and constants are in `core/contracts.ts`; this section is why they look the way they do.
+
+```text
+ agent ──stdio MCP──► magic mcp ──Unix socket + token──► core (Bun) ◄──stdin/stdout JSON lines── host (Electrobun)
+                                                          │  one loopback port per app             │
+                                                          └──── http + /__magic/ws ──── app window ◄┘
+```
+
+- **Host ↔ core.** The host spawns `bun core/main.ts` and they exchange one JSON object per line on the
+  core's stdin/stdout (the core logs to stderr). The host asks (`apps.list`, `window.frame`, `shutdown`);
+  the core tells it to `window.open`, `window.close`, and that `apps.changed`. Anything that spawns the
+  core can play the host, which is how tests run without Electrobun.
+- **Apps on disk.** `~/Magic/apps/<name>/` (`MAGIC_APPS_DIR`) holds `app.json` (name, title, entry,
+  initial window size: nothing machine-local) and the source; it is a git repo, and every write or revert
+  is one commit. Git is isomorphic-git, so a clean Mac needs no Xcode tools. Machine-local state (each
+  app's port and window frame) is the core's `registry.json` in the data dir (`MAGIC_DATA_DIR`, default
+  `~/Library/Application Support/Magic`), next to the bridge's socket and token.
+- **Serving.** Each app has a port from 41000–41999, kept in the registry so its origin, and the storage
+  that hangs off it, stay the same. A port serves `/` (an `index.html` the core generates: import map,
+  runtime, entry module), the app's files (TS/TSX/JSX transpiled per request by `Bun.Transpiler`;
+  extensionless imports resolved), `/lib/` (the built SDK, Preact, signals and runtime, from
+  `MAGIC_LIB_DIR`, built by `sdk/build.ts` with one shared Preact) and `/__magic/ws`. App paths can't
+  escape the app, start with a dot or use the reserved `lib/` and `__magic/` prefixes. Ports are bound
+  to 127.0.0.1 only; the WebSocket refuses any `Origin` but the app's own, so one app can't drive another's
+  runtime.
+- **Runtime ↔ core.** The runtime (injected first by `index.html`) opens `/__magic/ws`, says `hello`,
+  forwards console output and errors (load, window, promise, render), says `ready` once the first render
+  settles, and answers `snapshot` requests with accessibility text (`a11y-text-v1`, at most 4000 chars).
+  On `reload` it reloads the page as `/?rev=<rev>`. Local UI state lives in the partition's
+  `localStorage`, so it survives reloads and relaunches.
+- **Agent ↔ core.** `magic mcp` is a stdio MCP server that only pipes: it connects to `core.sock`, sends
+  the token from `core.token` (mode 0600), then passes MCP's JSON-RPC through unchanged. If the socket is
+  down it starts Magic (`open -b dev.magic.app`, or `MAGIC_LAUNCH`) and retries for 20 s. The core runs
+  the MCP server: eight tools (`app_list`, `app_create`, `app_read`, `app_write`, `app_snapshot`,
+  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`).
+- **One call per iteration.** `app_write` checks paths, applies patches (each `old` must match once) and
+  transpiles everything before saving anything; a failure saves nothing. Then it commits, tells the
+  window to reload, waits up to 8 s for `ready`, and returns the rev, the page's errors and a snapshot.
+  If no window shows the app it returns `open: false` without a snapshot rather than opening one.
+- **Not yet.** No permissions or CSP (M3): an app page can still `fetch` another app's port, and any local
+  process can reach the ports. Apps have nothing privileged to reach in M1.
+
 ## Toolchain
 
-One toolchain, Bun, with a single `package.json` at the root. TypeScript runs directly, without a build
+One toolchain, Bun, with a single `package.json` at the root. Dependencies: Preact and `@preact/signals` (the app UI stack, Q4), isomorphic-git (app history), the MCP SDK and zod (the MCP server), Playwright (integration tests). TypeScript runs directly, without a build
 step. Biome lints and formats code (`.ts`, `.tsx`, `.js`, `.json`; not Markdown), `tsc --noEmit` checks
 types, `bun test` runs tests. The Bun version is pinned in `package.json` (`packageManager`), and CI reads
 it from there.
@@ -27,7 +71,7 @@ it from there.
 
 | Path | Holds |
 |---|---|
-| `host/` `core/` `runtime/` `sdk/` `cli/` | Product code, empty until M1. Each has a README saying what goes there. |
+| `host/` `core/` `runtime/` `sdk/` `cli/` | Product code, arriving in M1. Each has a README saying what goes there; `core/contracts.ts` holds the contracts between them. |
 | `examples/` `fixtures/` `evals/` | Reference apps, fake servers and devices, eval prompts. |
 | `docs/` | Brief, plan, open questions, scenarios, this file, `testing.md`, `features.md`, `guide/`, `archive/`. |
 | `website/` | The site generator (`build.ts`), its page template and assets. |
