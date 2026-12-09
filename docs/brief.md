@@ -82,9 +82,33 @@ combining the generic capabilities below.
   commands.ts   typed commands: palette, agent tools, buttons
   schema.ts     data shape + migrations
   checks.ts     smoke checks run after every change
+  data/         bundled datasets (optional), each with a manifest
   ```
 
-  Data lives in a per-app SQLite store owned by the core, outside the code.
+### Data: bundled and personal
+
+An app can carry data as well as code. The Open Monumentendag browser, for example, ships 6,000
+scraped monuments, and each friend who installs it keeps their own favorites and route. So an app has
+up to three layers, all owned by the core, outside the code:
+
+| Layer | What | Who writes | Travels with the app? |
+|---|---|---|---|
+| **Bundled datasets** (`data/<name>/`) | SQLite (preferred), Parquet, CSV or JSON, plus `dataset.json`: schema, row count, **stable id column**, source, license/attribution, version, and how it was made | the agent or author, at build time | yes, versioned with the app |
+| **User data** | favorites, notes, plans, settings, anything the app stores | the app, at runtime | no; stays on the device. Can be exported or shared as an **overlay** ("my picks") on request |
+| **Linked sources** | a live file (scenario 4), an API, an MCP server | outside, read through capabilities | no; each install gets its own grants |
+
+- **One query surface.** The runtime opens bundled datasets read-only and user data read-write in one
+  SQLite connection (`ATTACH`), so an app can join "monuments" with "my favorites" in one query. Large
+  analytics run in DuckDB-wasm over the same files (Q12).
+- **User data survives dataset updates.** User rows refer to dataset rows by the stable id, so next
+  year's data replaces the bundle without losing anyone's favorites. Ids that disappear are kept and
+  marked, never silently dropped.
+- **Data with a recipe.** When the agent made the dataset (a scrape, a computation), its script and
+  sources are kept in `data/<name>/recipe/`, so "refresh the data for 2027" works later. The **agent**
+  runs the recipe (with your approval for the hosts), not the app at runtime, unless the app is granted
+  `net` and `background` for it.
+- **Size.** Bundles are stored content-addressed. Package updates download only changed datasets, and
+  large media (photos) is either bundled as thumbnails or fetched at runtime through a `net` grant.
 
 ### The agent loop
 
@@ -141,7 +165,13 @@ to every combination.
   that tracks upstream. Upstream updates are merged by the agent, or you keep yours. Publishing your own
   app is `magic publish` or "publish this to Acme", which opens a PR against the marketplace repo.
 - **Sharing one app directly** (a file or link) uses the same package format, installed as "unknown
-  publisher" with no pre-approved grants.
+  publisher" with no pre-approved grants. Bundled datasets go along; your user data doesn't, unless you
+  attach an overlay on purpose.
+- **Sharing with people who don't have Magic.** An app that needs only the runtime, its bundled
+  datasets and public `net` hosts (map tiles, for example) can be **exported as a static web bundle**:
+  HTML + JS + SQLite via WASM, with user data in the browser's storage. Host it on GitHub Pages or
+  send it as a zip. That works on a friend's phone during the open monuments weekend. Capabilities that
+  need the core degrade or are hidden in the export (Q16).
 
 ### Security model
 

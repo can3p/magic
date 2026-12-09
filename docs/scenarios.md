@@ -22,6 +22,7 @@ not a one-off feature.
 | 10 | **Personal data and OS** | calendar heatmap, contacts CRM, reminders board, an expense tracker over bank CSV exports, a `.gpx` viewer that opens on double-click | OS drivers (`calendar`, `contacts`, `reminders` via EventKit), `files`, file-type and URL handlers. |
 | 11 | **Composition** | the trip planner adds flights to the calendar app; "show this dataset in the chart app" | `apps.<name>.commands`: one app calls another's typed commands, granted like anything else; shared presentation types. |
 | 12 | **Apps for agents** | "add Lisbon to my trip" from Claude; the agent uses your expense tracker to answer questions | An app's typed `commands.ts` appears as MCP tools through Magic (per-app opt-in). Apps become tools. |
+| 13 | **Data products to share** | Open Monumentendag browser (scraped monuments on a map with filters), a city's restaurant inspections, a hiking routes catalog, a conference schedule | **Bundled datasets** with stable ids, plus personal user data (favorites, a route) layered on top; a map component in the SDK (tiles through `net`); export as a package or a static web bundle for friends without Magic. |
 
 ## How the families map to the plan
 
@@ -32,8 +33,8 @@ and mostly mid- or cheap-tier tasks.
 
 | Capability set | Families unlocked | Milestone |
 |---|---|---|
-| runtime + storage | 1 | M1–M2 |
-| broker, grants, `net`, `files`, `notifications` | 2 (data mode), 3 (keyless), 4 | M3 |
+| runtime + storage (bundled datasets + user data) | 1, 13 (local) | M1–M2 |
+| broker, grants, `net`, `files`, `notifications`, SDK map | 2 (data mode), 3 (keyless), 4, 13 (maps) | M3 |
 | secrets, OAuth, `mcp`, `llm`, data-flow rules, `web.embed` | 2 (skin and logged-in), 3, 5, 8 | M4 |
 | devices: `midi`, `audio`, `serial`, `hid`, `camera`, `mic` | 6 | M5 |
 | OS and ambient: `background`, `clipboard`, `hotkey`, `calendar`/`contacts`/`reminders`, file and URL handlers, `exec` templates, `apps.*` commands, apps as MCP tools | 7, 9, 10, 11, 12 | M6 |
@@ -41,7 +42,8 @@ and mostly mid- or cheap-tier tasks.
 ## Fixtures (so every scenario runs in CI)
 
 `fixtures/` holds local stand-ins: a static "website" with pagination and a login form, a REST API with
-key and OAuth auth, a fake observability MCP server, sample datasets (CSV, JSON, SQLite, Parquet), a
+key and OAuth auth, a fake observability MCP server, sample datasets (CSV, JSON, SQLite, Parquet, and an OMD-like monuments dataset with coordinates and
+categories), a local tile server, a
 virtual MIDI port (the IAC driver on macOS, a stub on Linux), a serial loopback, and fake EventKit data.
 Evals run against fixtures, never real third-party services.
 
@@ -60,3 +62,7 @@ Evals run against fixtures, never real third-party services.
 10. "A heatmap of my calendar for the year."
 11. "Send this trip's flights to my calendar app."
 12. From Claude: "how much did I spend on food last month?", answered through the expense tracker's commands.
+13. In Claude Code, after scraping the monuments: "make a browser for this with a map and filters". The
+    dataset is bundled with its recipe. Star a few monuments, then share the app with a friend: they get
+    the monuments, not your stars. Then "export it as a web page" and open it on a phone. Next year:
+    "refresh the data", and the stars survive.

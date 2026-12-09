@@ -13,12 +13,12 @@ Only the next one or two milestones are planned in detail; the rest are outlines
 |---|---|---|---|
 | M0 | **Foundations**: repo, CI, docs site, release pipeline skeleton, agent process (skills, prompts, hooks) | A PR runs CI; merging publishes the site | — |
 | M1 | **Walking skeleton**: host + core + runtime + MCP bridge + signed dmg + auto-update | Clean Mac: install from the site → "Connect Claude Desktop" → "make me a pomodoro timer" → window in < 60 s → quit, relaunch from the launcher without the agent → publish a release → app updates itself | M0 |
-| M2 | **Live loop**: state-preserving hot swap, validated atomic writes, checks, history/revert, SDK v0, per-app SQLite, Spotlight/Dock/hotkey entries, eval harness | Trip planner built and changed 10× while open, nothing lost; eval baseline recorded | M1 |
+| M2 | **Live loop**: state-preserving hot swap, validated atomic writes, checks, history/revert, SDK v0, data layers (bundled datasets + user data, one SQLite connection, stable-id overlays), Spotlight/Dock/hotkey entries, eval harness | Trip planner built and changed 10× while open, nothing lost; eval baseline recorded | M1 |
 | M3 | **Capability platform**: manifest, broker, grant sheets, Touch ID, Apps × Grants window, audit, CSP, the **driver recipe**, and the first drivers: `net`, `files`, `notifications` | Scenarios 2 (data mode) and 4, plus a keyless API app | M1 (∥ M2 once M1 fixes the RPC contract) |
 | M4 | **Credentials & external services**: `secrets` injection, generic OAuth, `mcp` client pool, `llm`, `web.embed`, source/sink data-flow grants | Scenarios 2 (skin, logged in), 3, 5 and 8's LLM half, against fixtures | M3 |
 | M5 | **Devices**: `midi`, native `audio` engine, `serial`, `hid`, `camera`, `mic`; one driver per task from the recipe | Scenario 6, plus a serial plotter | M3 (∥ M4) |
 | M6 | **OS & ambient**: `background`/headless, `clipboard`, `hotkey`, EventKit, file and URL handlers, `exec` templates, `apps.*` commands, apps as agent tools, ⌘K built-in agent | Scenarios 7–12 | M3 (∥ M4, M5); ⌘K after M4 |
-| M7 | **Marketplaces**: package format and signing, `marketplace.json`, public `magic-apps`, private marketplaces, org policy, fork-and-track updates, `magic publish` | Install from public, add private, fork and update | M3 (∥ M4–M6) |
+| M7 | **Marketplaces**: package format and signing, `marketplace.json`, public `magic-apps`, private marketplaces, org policy, fork-and-track updates, `magic publish`, datasets in packages (content-addressed, delta updates), user-data overlays, static web export | Install from public, add private, fork and update; scenario 13 shared with a friend and opened on a phone | M3 (∥ M4–M6) |
 | M8 | **Second platform**: Windows or Linux (Q2); drivers ported by the same recipe | M1 demo and scenarios 1–5 on the new OS | M4 |
 
 Scenarios, families and the capability each needs are in `docs/scenarios.md`. A milestone isn't done

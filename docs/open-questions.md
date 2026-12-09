@@ -42,3 +42,12 @@ Each has a recommendation, so the owner can reply "as recommended".
 - **Q14. LLM for apps.** Whose key or plan pays for `llm` calls (yours via the Claude API, a local model,
   either per app), and the default budget? *Recommended:* the owner's API key in the Keychain, a monthly
   budget per app, and local models via `net` to localhost.
+- **Q15. Redistributing scraped data.** Bundling scraped data is fine on your own machine; sharing it
+  with friends or a marketplace depends on the source's terms. Should `dataset.json` require a license
+  field before an app can be shared, and should the public marketplace refuse datasets without a
+  redistribution-compatible license? *Recommended:* the field is required to share, and the
+  marketplace checks it.
+- **Q16. Static web export.** Worth building (friends without Magic, phones), and when? It reuses the
+  runtime and SDK as they are, but every capability needs a browser fallback or a "not available"
+  state. *Recommended:* yes, in M7, limited to apps whose capabilities are only bundled data and public
+  `net` hosts.
