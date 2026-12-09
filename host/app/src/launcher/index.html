@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Magic</title>
+    <style>
+      body { font: 14px -apple-system, system-ui, sans-serif; margin: 0; padding: 20px; color: #222; background: #fafafa; }
+      h1 { font-size: 20px; margin: 0 0 16px; }
+      .app { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #ddd; }
+      .info { flex: 1; min-width: 0; }
+      .title { font-weight: 600; }
+      .desc { color: #666; font-size: 13px; }
+      .state { color: #2a7; font-size: 12px; }
+      button { font: inherit; padding: 4px 12px; }
+      #empty { color: #666; }
+      @media (prefers-color-scheme: dark) { body { color: #eee; background: #222; } .app { border-color: #444; } .desc { color: #aaa; } }
+    </style>
+  </head>
+  <body>
+    <h1>Magic</h1>
+    <div id="apps"></div>
+    <p id="empty" hidden>No apps yet. Ask your agent to build one.</p>
+    <script>
+      const base = location.pathname.replace(/\/$/, "");
+      const post = (path) => fetch(base + path, { method: "POST" });
+      const root = document.getElementById("apps");
+      function render(apps) {
+        document.getElementById("empty").hidden = apps.length > 0;
+        root.replaceChildren(
+          ...apps.map((a) => {
+            const row = document.createElement("div");
+            row.className = "app";
+            row.dataset.app = a.name;
+            const info = document.createElement("div");
+            info.className = "info";
+            const title = document.createElement("div");
+            title.className = "title";
+            title.textContent = a.title;
+            const desc = document.createElement("div");
+            desc.className = "desc";
+            desc.textContent = a.description ?? "";
+            info.append(title, desc);
+            if (a.open) {
+              const s = document.createElement("div");
+              s.className = "state";
+              s.textContent = "Open";
+              info.append(s);
+            }
+            const open = document.createElement("button");
+            open.textContent = "Open";
+            open.onclick = () => post("/open/" + a.name);
+            const quit = document.createElement("button");
+            quit.textContent = "Quit";
+            quit.disabled = !a.open;
+            quit.onclick = () => post("/quit/" + a.name);
+            row.append(info, open, quit);
+            return row;
+          }),
+        );
+      }
+      async function refresh() {
+        try {
+          render(await (await fetch(base + "/apps")).json());
+        } catch {}
+      }
+      refresh();
+      setInterval(refresh, 1000);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,331 @@
+// Magic's host: per-app windows, launcher, menu bar, updater. Runs on Electrobun 2 (see
+// spikes/shell for what S0 proved). Everything testable without Electrobun is in host/*.ts.
+//
+// Electrobun calls used here, unproven on a Linux box: Tray.setMenu/on("tray-clicked"), BrowserWindow.on
+// ("move"|"resize"|"close"), getFrame/setFrame/setPosition/focus/close, BrowserView({windowId, partition,
+// url, frame, autoResize}), Screen.getAllDisplays, Updater.*, Utils.quit.
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { BrowserView, BrowserWindow, Screen, Tray, Updater, Utils } from "electrobun/main";
+import { type AppSummary, ENV, type Frame, partition, paths } from "../../../../core/contracts.ts";
+import { CoreClient } from "../../../core-client.ts";
+import { FrameTracker } from "../../../frame-tracker.ts";
+import { ACTION, buildMenu, parseOpenAction } from "../../../menu.ts";
+import { placeWindow, type Screen as ScreenRect } from "../../../placement.ts";
+import launcherHtml from "../launcher/index.html" with { type: "text" };
+
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
+const REPORT = process.env.MAGIC_HOST_REPORT === "1";
+const P = paths();
+mkdirSync(P.dataDir, { recursive: true });
+
+const log = (msg: string) => {
+  const line = `${new Date().toISOString()} ${msg}\n`;
+  process.stderr.write(line);
+  try {
+    appendFileSync(`${P.dataDir}/host.log`, line);
+  } catch {}
+};
+
+// ───────────── debug report (host-mac.yml reads it) ─────────────
+const report: Record<string, unknown> = {};
+let version = "unknown";
+function note(key: string, value: unknown) {
+  report[key] = value;
+  if (!REPORT) return;
+  const body = JSON.stringify(report, null, 2);
+  try {
+    writeFileSync(`${P.dataDir}/host-report.json`, body);
+    writeFileSync(`${P.dataDir}/host-report-${version}.json`, body);
+  } catch {}
+}
+
+// ───────────── resources: the core bundle and the lib dir sit beside the bun entry ─────────────
+const resources = process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`;
+const coreEntry = process.env.MAGIC_CORE_ENTRY ?? `${resources}/core/main.js`;
+const libDir = process.env[ENV.libDir] ?? `${resources}/lib`;
+
+// ───────────── state ─────────────
+let apps: AppSummary[] = [];
+const windows = new Map<string, { win: BrowserWindow; view: BrowserView }>();
+let cascade = 0;
+let launcher: BrowserWindow | undefined;
+let updateReady = false;
+let updateStatus: string | undefined;
+let tray: Tray | undefined;
+let quitting = false;
+
+const tracker = new FrameTracker((name, frame) => {
+  core.request("window.frame", { name, frame }).catch((e) => log(`window.frame ${name}: ${e}`));
+});
+
+const core = new CoreClient({
+  command: process.execPath,
+  args: [coreEntry],
+  env: { ...process.env, [ENV.libDir]: libDir },
+  log,
+  onEvent: (ev) => {
+    switch (ev.event) {
+      case "ready":
+        note("core", {
+          ready: true,
+          version: ev.version,
+          socket: ev.socket,
+          socketExists: existsSync(ev.socket),
+        });
+        break;
+      case "window.open":
+        openAppWindow(ev.app);
+        break;
+      case "window.close":
+        windows.get(ev.name)?.win.close();
+        break;
+      case "apps.changed":
+        setApps(ev.apps);
+        break;
+    }
+  },
+  onRestart: () => {
+    log("core restarted");
+    for (const { win } of windows.values()) win.close();
+    refreshApps();
+  },
+  onFatal: (reason) => {
+    log(`core is gone: ${reason}`);
+    note("coreFatal", reason);
+    if (!quitting) setUpdateStatus("core stopped; restart Magic");
+  },
+});
+
+// ───────────── apps and windows ─────────────
+function setApps(next: AppSummary[]) {
+  apps = next;
+  updateTray();
+  note(
+    "apps",
+    apps.map((a) => ({ name: a.name, open: a.open, port: a.port })),
+  );
+}
+
+function refreshApps() {
+  core.request("apps.list", {}).then(setApps, (e) => log(`apps.list: ${e}`));
+}
+
+function screens(): ScreenRect[] {
+  try {
+    const rects = (Screen.getAllDisplays() as unknown as { workArea?: ScreenRect; bounds?: ScreenRect }[])
+      .map((d) => d.workArea ?? d.bounds)
+      .filter((r): r is ScreenRect => !!r);
+    if (rects.length > 0) return rects;
+  } catch (e) {
+    log(`screens: ${e}`);
+  }
+  return [{ x: 0, y: 0, width: 1440, height: 900 }];
+}
+
+function openAppWindow(app: AppSummary) {
+  const existing = windows.get(app.name);
+  if (existing) {
+    existing.win.focus();
+    return;
+  }
+  const frame = placeWindow(app, screens(), cascade++);
+  const win = new BrowserWindow({ title: app.title, html: "<body></body>", frame });
+  const view = new BrowserView({
+    windowId: win.id,
+    partition: partition(app.name),
+    url: app.url,
+    frame: { x: 0, y: 0, width: frame.width, height: frame.height },
+    autoResize: true,
+  } as never);
+  windows.set(app.name, { win, view });
+  note(`window:${app.name}`, { opened: true, frame, url: app.url });
+
+  const onFrame = () => {
+    const f = win.getFrame() as Frame;
+    const entry = windows.get(app.name);
+    if (!entry || entry.win !== win) return;
+    resizeView(view, f);
+    tracker.update(app.name, { x: f.x, y: f.y, width: f.width, height: f.height });
+  };
+  win.on("move", onFrame);
+  win.on("resize", onFrame);
+  win.on("close", () => {
+    if (windows.get(app.name)?.win === win) windows.delete(app.name);
+    tracker.flush();
+  });
+}
+
+function resizeView(view: BrowserView, f: Frame) {
+  // autoResize normally does this; set it explicitly in case it does not follow window resizes.
+  const v = view as unknown as { setFrame?: (x: number, y: number, w: number, h: number) => void };
+  v.setFrame?.(0, 0, f.width, f.height);
+}
+
+function quitApp(name: string) {
+  windows.get(name)?.win.close();
+}
+
+// ───────────── launcher: a window on a tiny loopback server (no RPC needed) ─────────────
+const launcherToken = crypto.randomUUID();
+const launcherServer = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch(req) {
+    const url = new URL(req.url);
+    const prefix = `/${launcherToken}`;
+    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
+    const path = url.pathname.slice(prefix.length) || "/";
+    if (req.method === "GET" && (path === "/" || path === "")) {
+      return new Response(launcherHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+    if (req.method === "GET" && path === "/apps") {
+      return Response.json(apps.map((a) => ({ ...a, open: windows.has(a.name) || a.open })));
+    }
+    const m = path.match(/^\/(open|quit)\/([a-z0-9-]+)$/);
+    if (req.method === "POST" && m) {
+      const [, verb, name] = m;
+      const app = apps.find((a) => a.name === name);
+      if (verb === "open" && app) openAppWindow(app);
+      if (verb === "quit" && name) quitApp(name);
+      return new Response("ok");
+    }
+    return new Response("not found", { status: 404 });
+  },
+});
+
+function showLauncher() {
+  if (launcher) {
+    launcher.focus();
+    return;
+  }
+  const frame = placeWindow({ window: { width: 420, height: 520 } }, screens(), 0);
+  const win = new BrowserWindow({
+    title: "Magic",
+    url: `http://127.0.0.1:${launcherServer.port}/${launcherToken}/`,
+    frame,
+  });
+  launcher = win;
+  win.on("close", () => {
+    if (launcher === win) launcher = undefined;
+  });
+  note("launcher", { shown: true });
+}
+
+// ───────────── tray ─────────────
+function updateTray() {
+  if (!tray) return;
+  tray.setMenu(buildMenu({ apps, updateReady, updateStatus }));
+}
+
+function setUpdateStatus(s: string | undefined) {
+  updateStatus = s;
+  updateTray();
+}
+
+function onTrayAction(action: string) {
+  if (action === ACTION.launcher) return showLauncher();
+  if (action === ACTION.update) return void checkForUpdate();
+  if (action === ACTION.restart) return void Updater.applyUpdate();
+  if (action === ACTION.quit) return void quit();
+  const name = parseOpenAction(action);
+  const app = apps.find((a) => a.name === name);
+  if (app) openAppWindow(app);
+}
+
+// ───────────── updater ─────────────
+let checking = false;
+async function checkForUpdate() {
+  if (checking || updateReady) return;
+  checking = true;
+  try {
+    setUpdateStatus("checking");
+    const u = await Updater.checkForUpdate();
+    note("updaterCheck", { updateAvailable: u.updateAvailable, version: u.version, error: u.error });
+    if (!u.updateAvailable) return setUpdateStatus(u.error ? "failed" : "up to date");
+    setUpdateStatus("downloading");
+    // The updater can report UpdatePreparationBusy while another process holds its prepare lock; retry.
+    for (let i = 0; i < 12 && !updateReady; i++) {
+      await Updater.downloadUpdate();
+      const info = Updater.updateInfo();
+      updateReady = !!info.updateReady;
+      note("updaterDownload", { try: i, ready: updateReady, error: info.error });
+      if (!updateReady) await Bun.sleep(5000);
+    }
+    setUpdateStatus(updateReady ? undefined : "failed");
+    updateTray();
+    if (updateReady && REPORT) {
+      note("updaterApply", "applying");
+      await Updater.applyUpdate();
+    }
+  } catch (e) {
+    log(`update check: ${e}`);
+    note("updaterError", String(e));
+    setUpdateStatus("failed");
+  } finally {
+    checking = false;
+  }
+}
+
+// ───────────── quit ─────────────
+async function quit() {
+  if (quitting) return;
+  quitting = true;
+  tracker.flush();
+  await core.shutdown();
+  launcherServer.stop(true);
+  Utils.quit();
+  setTimeout(() => process.exit(0), 2000);
+}
+
+// ───────────── start ─────────────
+async function main() {
+  const local = await Updater.getLocalInfo();
+  version = local.version;
+  note("version", { version, channel: local.channel, pid: process.pid });
+
+  tray = new Tray({ title: "Magic" });
+  tray.on("tray-clicked", (e: unknown) => {
+    const action = (e as { data?: { action?: string } })?.data?.action;
+    if (action) onTrayAction(action);
+  });
+  updateTray();
+
+  const ready = await core.start();
+  log(`core ready ${ready.version}`);
+  const list = await core.request("apps.list", {});
+  setApps(list);
+
+  if (!list.some((a) => a.open)) showLauncher();
+
+  void checkForUpdate();
+  setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS);
+
+  if (REPORT) void selfCheck();
+}
+
+/** With MAGIC_HOST_REPORT=1: open the first app, move its window, and record what the core reports. */
+async function selfCheck() {
+  const app = apps[0];
+  if (!app) return note("selfCheck", "no apps");
+  openAppWindow(app);
+  await Bun.sleep(4000);
+  refreshApps();
+  const entry = windows.get(app.name);
+  if (entry) {
+    const f = entry.win.getFrame() as Frame;
+    const moved = { x: f.x + 40, y: f.y + 30, width: f.width, height: f.height };
+    entry.win.setPosition(moved.x, moved.y);
+    // Whether setPosition emits "move" is unproven; send the frame the same way a move event would.
+    tracker.update(app.name, moved);
+    note("moved", { app: app.name, frame: moved });
+  }
+  for (let i = 0; i < 10; i++) {
+    await Bun.sleep(1000);
+    refreshApps();
+  }
+}
+
+main().catch((e) => {
+  log(`fatal: ${e instanceof Error ? e.stack : e}`);
+  note("main", String(e));
+});
