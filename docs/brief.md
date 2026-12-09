@@ -64,18 +64,18 @@ combining the generic capabilities below.
             ┌──────┴───────────────┐       ┌──────┴──────┐
             │ app windows          │       │ agent       │
             │ sandboxed webview,   │       │ (Claude     │
-            │ app://<name>/ origin │       │  Desktop /  │
+            │ own origin per app   │       │  Desktop /  │
             │ runtime + SDK        │       │  Code / …)  │
             └──────────────────────┘       └─────────────┘
 ```
 
-- **Host.** A desktop shell on the system webview (WKWebView on macOS) owning windows, the menu bar,
-  the updater and permission UI. Which shell is open question Q1.
+- **Host.** Electrobun, a Bun-native desktop shell on the system webview (WKWebView on macOS), owning
+  windows, the menu bar, the updater and permission UI.
 - **Core.** A Bun process holding everything privileged. It's TypeScript run directly, with no build.
 - **App runtime.** Injected into every app window. It provides hot module swap, a state store that lives
   outside components (persisted, so it survives swaps and relaunches), error capture, snapshots, and the
   RPC bridge to the core.
-- **SDK.** A vetted UI kit, charts, forms and controls, served at `app://lib/`. Its reference is short
+- **SDK.** A vetted UI kit, charts, forms and controls, served by the core at `/lib/` on every app's origin. Its reference is short
   enough for an agent to read in full (`magic://sdk`).
 - **An app on disk** (under `~/Magic/apps/<name>/`, one git repo each):
 
@@ -234,8 +234,8 @@ your Macs.
 
 ### Security model
 
-- **Generated code never runs in Bun.** UI runs in a sandboxed webview: its own `app://` origin and data
-  store, a strict CSP, no navigation, no remote origins. Embedded sites (`web.embed`) get a separate
+- **Generated code never runs in Bun.** UI runs in a sandboxed webview: its own origin (a loopback port of its
+  own) and data store, a strict CSP, no navigation, no remote origins. Embedded sites (`web.embed`) get a separate
   webview with their own origin and cookie jar, and reach the app only through a narrow message channel. Headless logic runs in a QuickJS-in-WASM sandbox.
   DSP uses Faust or graph JSON, which has no I/O by construction.
 - **Capabilities are declared in `app.json`, approved by you, and enforced by the core.** Grants are
