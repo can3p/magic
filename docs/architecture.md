@@ -37,9 +37,8 @@ points at `releases/latest`, which skips canary prereleases.
 |---|---|---|
 | `ci.yml` | PRs, pushes to `main` | `bun run check-q` on Ubuntu, Bun's install cache keyed on `bun.lock`. Logs uploaded on failure. |
 | `pages.yml` | pushes to `main` | Builds the site and deploys it to GitHub Pages. |
-| `release.yml` | pushes to `main`; "Run workflow" | A push refreshes the `canary` prerelease (a moving tag) with a macOS build of that commit. Running it by hand on `main` with a version (`0.2.0`) tags `v0.2.0` and publishes that GitHub Release with generated notes. Both attach `Magic-macos.zip`. |
+| `release.yml` | pushes to `main`; a published release | A push refreshes the `canary` prerelease (a moving tag) with a macOS build of that commit. Publishing a release in GitHub's UI (tag `vX.Y.Z`) builds that tag and attaches the build to it. Both attach `Magic-macos.zip`. |
 
-The macOS build is a placeholder zip until M1 makes the signed dmg. A release's version is the one typed
-when running the workflow; the repo holds no version or changelog: the tags and releases are the record.
+The macOS build is a placeholder zip until M1 makes the signed dmg. A release's version is its tag; the repo holds no version or changelog: the tags and releases are the record.
 
 Repository setting these rely on: Pages source set to "GitHub Actions".
