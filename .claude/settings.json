@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bun run check-q)",
+      "Bash(bun run test-q:*)",
+      "Bash(bun run lint-q:*)",
+      "Bash(bun run site)",
+      "Bash(bun tools/task-prompt.ts:*)",
+      "Bash(bunx biome check:*)",
+      "Bash(git diff --stat:*)",
+      "Bash(git status --short)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh" }]
+      }
+    ]
+  }
+}
