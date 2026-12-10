@@ -39,7 +39,7 @@ jobs:
           sh "$installer" --channel production --no-modify-path
           echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
       - run: bun install
-      - name: Build the stable channel (ad-hoc signed: no Developer ID yet, Q3)
+      - name: "Build the stable channel (ad-hoc signed: no Developer ID yet, Q3)"
         working-directory: host/app
         run: |
           bun run bundle
@@ -50,8 +50,7 @@ jobs:
           echo "APP=$PWD/$app" >> "$GITHUB_ENV"
       - name: Magic.dmg
         run: |
-          # Ad-hoc sign the app that goes into the dmg (a no-op re-sign if the build already did).
-          codesign --force --deep --sign - "$APP"
+          # The build is already ad-hoc signed; the dmg holds it unchanged, the same app the updater's bundle was made from.
           stage="$RUNNER_TEMP/dmg"
           rm -rf "$stage" && mkdir -p "$stage"
           ditto "$APP" "$stage/Magic.app"
