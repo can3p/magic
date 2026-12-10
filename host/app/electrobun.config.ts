@@ -19,6 +19,7 @@ export default {
     bun: { entrypoint: "src/bun/index.ts" },
     copy: {
       "bundle/core.js": "core/main.js",
+      "bundle/cli/magic.js": "cli/magic.js",
       "bundle/lib": "lib",
     },
     mac: { bundleCEF: false },

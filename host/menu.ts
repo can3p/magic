@@ -7,6 +7,7 @@ export type MenuItem =
 /** Menu actions: fixed ones, plus `open:<app>`. */
 export const ACTION = {
   launcher: "launcher",
+  connect: "connect-agent",
   update: "check-update",
   restart: "restart-to-update",
   quit: "quit",
@@ -17,7 +18,7 @@ export const parseOpenAction = (a: string): string | undefined =>
 
 export type MenuState = { apps: AppSummary[]; updateReady?: boolean; updateStatus?: string };
 
-/** The menu bar menu: launcher, one item per app with its open state, updates, quit. */
+/** The menu bar menu: launcher, one item per app with its open state, updates, connect an agent, quit. */
 export function buildMenu(state: MenuState): MenuItem[] {
   const items: MenuItem[] = [{ type: "normal", label: "Open launcher", action: ACTION.launcher }];
   if (state.apps.length > 0) {
@@ -37,6 +38,7 @@ export function buildMenu(state: MenuState): MenuItem[] {
     label: state.updateStatus ? `Check for updates (${state.updateStatus})` : "Check for updates",
     action: ACTION.update,
   });
+  items.push({ type: "divider" }, { type: "normal", label: "Connect an agent…", action: ACTION.connect });
   items.push({ type: "divider" }, { type: "normal", label: "Quit Magic", action: ACTION.quit });
   return items;
 }

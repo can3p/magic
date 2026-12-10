@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Connect an agent</title>
+    <style>
+      body { font: 14px -apple-system, system-ui, sans-serif; margin: 0; padding: 24px; color: #222; background: #fafafa; }
+      h1 { font-size: 22px; margin: 0 0 8px; }
+      p { line-height: 1.45; }
+      .step { border-top: 1px solid #ddd; padding: 14px 0; }
+      button { font: inherit; padding: 6px 14px; }
+      code { display: block; margin-top: 8px; padding: 8px; background: #eee; border-radius: 4px; word-break: break-all; user-select: all; }
+      #desktop-msg, #code-msg { margin-top: 8px; color: #666; }
+      @media (prefers-color-scheme: dark) { body { color: #eee; background: #222; } .step { border-color: #444; } code { background: #333; } #desktop-msg, #code-msg { color: #aaa; } }
+    </style>
+  </head>
+  <body>
+    <h1>Welcome to Magic</h1>
+    <p>Magic lets your AI agent build small desktop apps for you, live. Connect an agent to start.</p>
+    <div class="step">
+      <button id="desktop">Connect Claude Desktop</button>
+      <div id="desktop-msg"></div>
+    </div>
+    <div class="step">
+      <button id="code">Connect Claude Code</button>
+      <div id="code-msg"></div>
+      <code id="cmd" hidden></code>
+    </div>
+    <div class="step">
+      <strong>Try it:</strong> ask your agent <em>"make me a pomodoro timer"</em>.
+    </div>
+    <script>
+      const base = location.pathname.replace(/\/$/, "");
+      const post = (p) => fetch(base + p, { method: "POST" }).then((r) => r.json());
+      const $ = (id) => document.getElementById(id);
+      $("desktop").onclick = async () => {
+        const r = await post("/connect-desktop");
+        const msg = $("desktop-msg");
+        if (r.notInstalled) {
+          msg.replaceChildren("Claude Desktop is not installed. ");
+          const a = document.createElement("a");
+          a.href = r.downloadUrl;
+          a.target = "_blank";
+          a.textContent = "Download Claude Desktop";
+          msg.append(a, ", then try again.");
+        } else {
+          msg.textContent = r.ok ? "Claude Desktop will ask you to install Magic. Confirm there." : `Failed: ${r.error}`;
+        }
+      };
+      $("code").onclick = async () => {
+        const r = await post("/connect-code");
+        $("cmd").textContent = r.command;
+        $("cmd").hidden = false;
+        $("code-msg").textContent = r.ok ? "Copied. Paste it into a terminal." : "Could not copy; select the command below.";
+      };
+    </script>
+  </body>
+</html>

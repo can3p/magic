@@ -6,6 +6,9 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
 - `frame-tracker.ts`: debounces window moves into one `window.frame` request per burst.
 - `placement.ts`: saved frame if visible on a screen, else app.json size centered and cascaded.
 - `menu.ts`: the menu bar menu from the app list.
+- `onboarding/`: the "Connect an agent" window (first launch and tray): installs the `.mcpb` into Claude Desktop,
+  copies the `claude mcp add` line (built by `cli/install.ts`). `bun run bundle` also bundles `cli/magic.ts` into
+  the app's resources as `cli/magic.js`, next to the core.
 - `app/`: the Electrobun project (`src/bun/index.ts` is the main process, `src/launcher/` the launcher view).
   `tsc` skips it; build it on macOS with `bun run bundle` then `hutch electrobun build --env=stable`.
   Env: `MAGIC_VERSION`, `MAGIC_FEED` (update feed, default GitHub Releases `latest/download`),

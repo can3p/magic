@@ -25,6 +25,8 @@ describe("buildMenu", () => {
       "-",
       "Check for updates",
       "-",
+      "Connect an agent…",
+      "-",
       "Quit Magic",
     ]);
     const clock = m[2];
@@ -39,6 +41,8 @@ describe("buildMenu", () => {
       "-",
       "Check for updates",
       "-",
+      "Connect an agent…",
+      "-",
       "Quit Magic",
     ]);
   });
@@ -47,4 +51,10 @@ describe("buildMenu", () => {
     expect(labels(buildMenu({ apps: [] }))).not.toContain("Restart to update");
     expect(labels(buildMenu({ apps: [], updateReady: true }))).toContain("Restart to update");
   });
+});
+
+test("the menu always offers Connect an agent… with its own action", () => {
+  const m = buildMenu({ apps: [] });
+  const item = m.find((i) => i.type === "normal" && i.label === "Connect an agent…");
+  expect(item).toEqual({ type: "normal", label: "Connect an agent…", action: ACTION.connect });
 });

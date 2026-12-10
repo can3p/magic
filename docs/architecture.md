@@ -98,8 +98,8 @@ points at `releases/latest`, which skips prereleases.
 |---|---|---|
 | `ci.yml` | PRs, pushes to `main` | `bun run check-q` on Ubuntu, Bun's install cache keyed on `bun.lock`. Logs uploaded on failure. |
 | `pages.yml` | pushes to `main` | Builds the site and deploys it to GitHub Pages. |
-| `release.yml` | a published release | Publishing a release in GitHub's UI (tag `vX.Y.Z`) builds that tag on macOS and attaches `Magic-macos.zip`. No per-merge canary: the free plan's macOS minutes don't cover it (Q9). |
+| `release.yml` | a published release | Publishing a release in GitHub's UI (tag `vX.Y.Z`) builds that tag on macOS (stable channel, ad-hoc signed) and attaches `Magic.dmg` plus every updater artifact under flat names, which `latest/download` serves as the update feed. It prints the dmg's sha256 and the filled Homebrew cask (`packaging/homebrew/`) in the job summary and appends install steps to the release notes. No per-merge canary: the free plan's macOS minutes don't cover it (Q9). |
 
-The macOS build is a placeholder zip until M1 makes the signed dmg. A release's version is its tag; the repo holds no version or changelog: the tags and releases are the record.
+A release's version is its tag; the repo holds no version or changelog: the tags and releases are the record.
 
 Repository setting these rely on: Pages source set to "GitHub Actions".

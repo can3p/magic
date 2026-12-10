@@ -5,11 +5,19 @@
 // ("move"|"resize"|"close"), getFrame/setFrame/setPosition/focus/close, BrowserView({windowId, partition,
 // url, frame, autoResize}), Screen.getAllDisplays, Updater.*, Utils.quit.
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { BrowserView, BrowserWindow, Screen, Tray, Updater, Utils } from "electrobun/main";
 import { type AppSummary, ENV, type Frame, partition, paths } from "../../../../core/contracts.ts";
 import { CoreClient } from "../../../core-client.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
 import { ACTION, buildMenu, parseOpenAction } from "../../../menu.ts";
+import onboardingHtml from "../../../onboarding/index.html" with { type: "text" };
+import {
+  CLAUDE_DESKTOP_APP,
+  isFirstLaunch,
+  markOnboarded,
+  onboardingRoutes,
+} from "../../../onboarding/onboarding.ts";
 import { placeWindow, type Screen as ScreenRect } from "../../../placement.ts";
 import launcherHtml from "../launcher/index.html" with { type: "text" };
 
@@ -42,6 +50,7 @@ function note(key: string, value: unknown) {
 // ───────────── resources: the core bundle and the lib dir sit beside the bun entry ─────────────
 const resources = process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`;
 const coreEntry = process.env.MAGIC_CORE_ENTRY ?? `${resources}/core/main.js`;
+const magicJs = process.env.MAGIC_CLI_ENTRY ?? `${resources}/cli/magic.js`;
 const libDir = process.env[ENV.libDir] ?? `${resources}/lib`;
 
 // ───────────── state ─────────────
@@ -49,6 +58,7 @@ let apps: AppSummary[] = [];
 const windows = new Map<string, { win: BrowserWindow; view: BrowserView }>();
 let cascade = 0;
 let launcher: BrowserWindow | undefined;
+let onboarding: BrowserWindow | undefined;
 let updateReady = false;
 let updateStatus: string | undefined;
 let tray: Tray | undefined;
@@ -212,6 +222,59 @@ function showLauncher() {
   note("launcher", { shown: true });
 }
 
+// ───────────── onboarding: connect an agent (same loopback-and-token scheme as the launcher) ─────────────
+const onboardingToken = crypto.randomUUID();
+let onboardingVersion = "0.0.0-dev";
+const onboardingHandler = onboardingRoutes({
+  html: onboardingHtml,
+  bun: process.execPath,
+  magicJs,
+  get version() {
+    return onboardingVersion;
+  },
+  tempDir: () => {
+    const dir = `${tmpdir()}/magic-connect-${crypto.randomUUID()}`;
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  },
+  run: async (cmd, args, stdin) => {
+    const proc = Bun.spawn([cmd, ...args], {
+      stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
+    });
+    return await proc.exited;
+  },
+  claudeDesktopInstalled: () => existsSync(CLAUDE_DESKTOP_APP),
+});
+const onboardingServer = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch(req) {
+    const url = new URL(req.url);
+    const prefix = `/${onboardingToken}`;
+    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
+    return onboardingHandler(req.method, url.pathname.slice(prefix.length) || "/");
+  },
+});
+
+function showOnboarding() {
+  if (onboarding) {
+    onboarding.focus();
+    return;
+  }
+  const frame = placeWindow({ window: { width: 460, height: 460 } }, screens(), 0);
+  const win = new BrowserWindow({
+    title: "Connect an agent",
+    url: `http://127.0.0.1:${onboardingServer.port}/${onboardingToken}/`,
+    frame,
+  });
+  onboarding = win;
+  win.on("close", () => {
+    if (onboarding === win) onboarding = undefined;
+  });
+  markOnboarded(P.dataDir);
+  note("onboarding", { shown: true });
+}
+
 // ───────────── tray ─────────────
 function updateTray() {
   if (!tray) return;
@@ -225,6 +288,7 @@ function setUpdateStatus(s: string | undefined) {
 
 function onTrayAction(action: string) {
   if (action === ACTION.launcher) return showLauncher();
+  if (action === ACTION.connect) return showOnboarding();
   if (action === ACTION.update) return void checkForUpdate();
   if (action === ACTION.restart) return void Updater.applyUpdate();
   if (action === ACTION.quit) return void quit();
@@ -274,6 +338,7 @@ async function quit() {
   tracker.flush();
   await core.shutdown();
   launcherServer.stop(true);
+  onboardingServer.stop(true);
   Utils.quit();
   setTimeout(() => process.exit(0), 2000);
 }
@@ -282,6 +347,7 @@ async function quit() {
 async function main() {
   const local = await Updater.getLocalInfo();
   version = local.version;
+  onboardingVersion = local.version;
   coreEnv[ENV.version] = version;
   note("version", { version, channel: local.channel, pid: process.pid });
 
@@ -297,7 +363,8 @@ async function main() {
   const list = await core.request("apps.list", {});
   setApps(list);
 
-  if (!list.some((a) => a.open)) showLauncher();
+  if (isFirstLaunch(P.dataDir) && !REPORT) showOnboarding();
+  else if (!list.some((a) => a.open)) showLauncher();
 
   void checkForUpdate();
   setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS);

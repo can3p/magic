@@ -1,7 +1,7 @@
 # Publishing a release in GitHub's UI (Releases → Draft a new release, tag vX.Y.Z) builds that tag on macOS
-# and attaches the build to it. There is no per-merge canary: macOS minutes on the free plan don't cover
-# it (open question Q9).
-# The build is a placeholder until M1 makes the real app; keep the asset name when replacing it.
+# and attaches Magic.dmg plus the updater artifacts to it, so the app's release.baseUrl
+# https://github.com/can3p/magic/releases/latest/download serves the update feed. There is no per-merge
+# canary: macOS minutes on the free plan don't cover it (open question Q9).
 name: Release
 
 on:
@@ -18,6 +18,7 @@ concurrency:
 jobs:
   build-macos:
     runs-on: macos-latest
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.release.tag_name }}
@@ -27,10 +28,54 @@ jobs:
         run: |
           echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::release tags look like v1.2.3, got $TAG"; exit 1; }
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
-      - name: Build (placeholder)
+          echo "BUN_VERSION=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install Hutch
         run: |
-          mkdir -p dist/Magic
-          printf 'Magic %s (%s)\nPlaceholder build: the real app arrives in M1.\n' "$VERSION" "$GITHUB_SHA" > dist/Magic/README.txt
-          (cd dist && ditto -c -k --keepParent Magic "Magic-macos.zip")
+          installer="$RUNNER_TEMP/install-hutch.sh"
+          curl --proto '=https' --tlsv1.2 -fsSL https://hutch.blackboard.sh/hutch/install.sh -o "$installer"
+          sh "$installer" --channel production --no-modify-path
+          echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+      - run: bun install
+      - name: Build the stable channel (ad-hoc signed: no Developer ID yet, Q3)
+        working-directory: host/app
+        run: |
+          bun run bundle
+          MAGIC_VERSION="$VERSION" hutch electrobun build --env=stable
+          ls -la artifacts
+          app=$(find build -maxdepth 4 -name '*.app' -type d | head -1)
+          test -n "$app" || { echo "::error::no .app was built"; exit 1; }
+          echo "APP=$PWD/$app" >> "$GITHUB_ENV"
+      - name: Magic.dmg
+        run: |
+          # Ad-hoc sign the app that goes into the dmg (a no-op re-sign if the build already did).
+          codesign --force --deep --sign - "$APP"
+          stage="$RUNNER_TEMP/dmg"
+          rm -rf "$stage" && mkdir -p "$stage"
+          ditto "$APP" "$stage/Magic.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname Magic -srcfolder "$stage" -ov -format UDZO "$RUNNER_TEMP/Magic.dmg"
+          SHA=$(shasum -a 256 "$RUNNER_TEMP/Magic.dmg" | cut -d' ' -f1)
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+          {
+            echo "### Magic.dmg"
+            echo "sha256: \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Homebrew cask
+        run: |
+          sed -e "s/:VERSION/$VERSION/" -e "s/:SHA256/$SHA/" packaging/homebrew/Casks/magic.rb > "$RUNNER_TEMP/magic.rb"
+          { echo "### Cask (publish to the tap repository by hand)"; echo '```ruby'; cat "$RUNNER_TEMP/magic.rb"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Attach to the release
-        run: gh release upload "$TAG" dist/Magic-macos.zip --clobber
+        run: |
+          # Updater artifacts keep their flat names: <channel>-<os>-<arch>-update.json, the .tar.zst bundle, patches.
+          gh release upload "$TAG" "$RUNNER_TEMP/Magic.dmg" host/app/artifacts/* --clobber
+      - name: Install notes
+        run: |
+          gh release view "$TAG" --json body -q .body > "$RUNNER_TEMP/notes.md"
+          {
+            cat "$RUNNER_TEMP/notes.md"
+            printf '\n\n## Install\n\nOpen `Magic.dmg` and drag Magic to Applications. On first launch, right-click Magic and choose Open: builds are ad-hoc signed until there is an Apple Developer ID.\n'
+          } > "$RUNNER_TEMP/notes-new.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes-new.md"
