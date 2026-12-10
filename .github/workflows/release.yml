@@ -63,13 +63,27 @@ jobs:
             echo "sha256: \`$SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Homebrew cask
+        env:
+          # A fine-grained token with Contents: write on can3p/homebrew-magic only. Without it the cask is only
+          # printed in the job summary.
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
           sed -e "s/:VERSION/$VERSION/" -e "s/:SHA256/$SHA/" packaging/homebrew/Casks/magic.rb > "$RUNNER_TEMP/magic.rb"
-          { echo "### Cask (publish to the tap repository by hand)"; echo '```ruby'; cat "$RUNNER_TEMP/magic.rb"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Cask"; echo '```ruby'; cat "$RUNNER_TEMP/magic.rb"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$TAP_TOKEN" ]; then echo "::warning::HOMEBREW_TAP_TOKEN is not set: the tap was not updated"; exit 0; fi
+          tap="$RUNNER_TEMP/tap"
+          git clone -q "https://x-access-token:$TAP_TOKEN@github.com/can3p/homebrew-magic.git" "$tap"
+          mkdir -p "$tap/Casks" && cp "$RUNNER_TEMP/magic.rb" "$tap/Casks/magic.rb"
+          cd "$tap"
+          git add Casks/magic.rb
+          git -c user.name="magic release" -c user.email="actions@users.noreply.github.com" commit -qm "magic $VERSION" || { echo "cask unchanged"; exit 0; }
+          git push -q origin HEAD
+          echo "Tap updated: brew install --cask can3p/magic/magic" >> "$GITHUB_STEP_SUMMARY"
       - name: Attach to the release
         run: |
           # Updater artifacts keep their flat names: <channel>-<os>-<arch>-update.json, the .tar.zst bundle, patches.
-          gh release upload "$TAG" "$RUNNER_TEMP/Magic.dmg" host/app/artifacts/* --clobber
+          # Electrobun also makes its own dmg in artifacts/; only ours (Magic.dmg) is offered.
+          find host/app/artifacts -maxdepth 1 -type f ! -name '*.dmg' -print0 | xargs -0 gh release upload "$TAG" "$RUNNER_TEMP/Magic.dmg" --clobber
       - name: Install notes
         run: |
           gh release view "$TAG" --json body -q .body > "$RUNNER_TEMP/notes.md"

@@ -18,7 +18,7 @@ the menu bar and keeps your apps on disk in a folder you own.
    registry, window positions, the agent connection's socket and token, logs) is in
    `~/Library/Application Support/Magic`.
 
-Installing with Homebrew (`brew install --cask magic`) is coming: the tap is not published yet.
+With Homebrew: `brew install --cask can3p/magic/magic` (from the next release on).
 
 ## Limits
 
