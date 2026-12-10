@@ -27,8 +27,22 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      # The integration suite (tests/integration) drives app windows in Playwright WebKit, the closest
+      # match to macOS WKWebView.
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bunx playwright install --with-deps webkit
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+      # Cached browsers still need their system libraries.
+      - run: bunx playwright install-deps webkit
+        if: steps.pw-cache.outputs.cache-hit == 'true'
       # CI=true makes check-q print the whole log of a failing step.
       - run: bun run check-q
+        env:
+          MAGIC_IT_BROWSER: webkit
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
