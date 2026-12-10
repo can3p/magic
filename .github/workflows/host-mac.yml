@@ -96,6 +96,24 @@ jobs:
           cp "$MAGIC_DATA_DIR/host-report-0.0.1.json" "$OUT/host-report-0.0.1.json" 2>/dev/null || true
           cp "$MAGIC_DATA_DIR/registry.json" "$OUT/registry-before-update.json" 2>/dev/null || true
           ls -la "$MAGIC_DATA_DIR" > "$OUT/data-dir.txt" 2>&1 || true
+      - name: Agent path into the installed app (magic mcp, and the .mcpb launcher)
+        run: |
+          bun_bin=$(find "$APP" -type f -name bun -perm -u+x | head -1)
+          magic_js=$(find "$APP" -type f -path '*cli/magic.js' | head -1)
+          echo "bun: $bun_bin  magic.js: $magic_js" | tee "$OUT/mcp-paths.txt"
+          ok_a=false; ok_b=false
+          if [ -n "$bun_bin" ] && [ -n "$magic_js" ]; then
+            "$bun_bin" "$GITHUB_WORKSPACE/host/mcp-probe.ts" "$bun_bin" "$magic_js" mcp > "$OUT/mcp-direct.json" 2> "$OUT/mcp-direct.err" \
+              && grep -q pomodoro "$OUT/mcp-direct.json" && ok_a=true
+            # the .mcpb: built by cli/install.ts for the installed paths, unzipped, its launcher run with /bin/sh
+            bun -e "import { buildMcpb } from '$GITHUB_WORKSPACE/cli/install.ts'; import { writeFileSync } from 'node:fs'; writeFileSync('$OUT/magic.mcpb', buildMcpb(process.argv[1], process.argv[2], '0.0.1'));" "$bun_bin" "$magic_js"
+            rm -rf "$RUNNER_TEMP/mcpb" && mkdir "$RUNNER_TEMP/mcpb" && unzip -q "$OUT/magic.mcpb" -d "$RUNNER_TEMP/mcpb"
+            ls -l "$RUNNER_TEMP/mcpb/server" > "$OUT/mcpb-ls.txt"
+            "$bun_bin" "$GITHUB_WORKSPACE/host/mcp-probe.ts" /bin/sh "$RUNNER_TEMP/mcpb/server/magic.sh" > "$OUT/mcp-mcpb.json" 2> "$OUT/mcp-mcpb.err" \
+              && grep -q pomodoro "$OUT/mcp-mcpb.json" && ok_b=true
+          fi
+          jq -n --argjson a "$ok_a" --argjson b "$ok_b" '{mcpDirect: $a, mcpbLauncher: $b}' > "$OUT/mcp-checks.json"
+          cat "$OUT/mcp-checks.json"; tail -n 5 "$OUT/mcp-direct.err" "$OUT/mcp-mcpb.err" 2>/dev/null || true
       - name: Wait for the update to 0.0.2
         run: |
           for _ in $(seq 1 240); do
@@ -116,26 +134,30 @@ jobs:
           port=$(j '.apps[0].port // empty' "$r1")
           portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
           open=$(j '[.apps[]? | select(.open)] | length > 0' "$r1")
-          movedx=$(j '.moved.frame.x // empty' "$r1")
-          savedx=$(jq -r --arg a "$app" '.apps[$a].frame.x // empty' "$OUT/registry-before-update.json" 2>/dev/null || true)
+          persisted=$(j '.moved.persisted // false' "$r1")
+          reopened=$(j '.moved.reopenedWhereLeft // false' "$r1")
+          mcp=$(cat "$OUT/mcp-checks.json" 2>/dev/null || echo '{}')
           jq -n \
             --argjson socket "$socket" --argjson pomodoro "$pomodoro" --argjson portAnswers "$portok" \
             --arg open "$open" --arg launcher "$(j '.launcher.shown // false' "$r1")" \
-            --arg moved "$movedx" --arg saved "$savedx" \
+            --arg persisted "$persisted" --arg reopened "$reopened" --argjson mcp "$mcp" \
             --arg v1 "$(j '.version.version // empty' "$r1")" --arg v2 "$(j '.version.version // empty' "$r2")" \
             --arg check "$(j '.updaterCheck.updateAvailable // empty' "$r1")" \
-            --arg installed "$(cat "$OUT/installed-version.txt" 2>/dev/null)" \
+            --slurpfile nums "$r1" --arg installed "$(cat "$OUT/installed-version.txt" 2>/dev/null)" \
             '{ checks: {
                  coreSocketExists: $socket,
                  launcherShown: ($launcher == "true"),
                  appSeeded: $pomodoro,
                  appPortAnswers: $portAnswers,
                  appRuntimeConnected: ($open == "true"),
-                 windowFramePersisted: ($moved != "" and $moved == $saved),
+                 windowFramePersisted: ($persisted == "true"),
+                 windowReopensWhereLeft: ($reopened == "true"),
+                 mcpDirect: ($mcp.mcpDirect // false),
+                 mcpbLauncher: ($mcp.mcpbLauncher // false),
                  updateFound: ($check == "true"),
                  updatedTo002: ($v2 == "0.0.2")
                },
-               detail: { versionBefore: $v1, versionAfter: $v2, movedX: $moved, registryX: $saved, installedVersion: $installed } }' > "$OUT/report.json"
+               detail: { versionBefore: $v1, versionAfter: $v2, windowNumbers: ($nums[0].moved // null), installedVersion: $installed } }' > "$OUT/report.json"
           cat "$OUT/report.json"
           echo "--- app log"; tail -n 60 "$OUT/app-1.log" || true
           echo "--- host log"; tail -n 60 "$OUT/host.log" || true

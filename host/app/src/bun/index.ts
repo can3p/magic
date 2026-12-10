@@ -4,10 +4,17 @@
 // Electrobun calls used here, unproven on a Linux box: Tray.setMenu/on("tray-clicked"), BrowserWindow.on
 // ("move"|"resize"|"close"), getFrame/setFrame/setPosition/focus/close, BrowserView({windowId, partition,
 // url, frame, autoResize}), Screen.getAllDisplays, Updater.*, Utils.quit.
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { BrowserView, BrowserWindow, Screen, Tray, Updater, Utils } from "electrobun/main";
-import { type AppSummary, ENV, type Frame, partition, paths } from "../../../../core/contracts.ts";
+import {
+  type AppSummary,
+  ENV,
+  type Frame,
+  partition,
+  paths,
+  type Registry,
+} from "../../../../core/contracts.ts";
 import { CoreClient } from "../../../core-client.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
 import { ACTION, buildMenu, parseOpenAction } from "../../../menu.ts";
@@ -57,6 +64,7 @@ const libDir = process.env[ENV.libDir] ?? `${resources}/lib`;
 let apps: AppSummary[] = [];
 const windows = new Map<string, { win: BrowserWindow; view: BrowserView }>();
 let cascade = 0;
+let lastMoveEvent: unknown;
 let launcher: BrowserWindow | undefined;
 let onboarding: BrowserWindow | undefined;
 let updateReady = false;
@@ -151,7 +159,8 @@ function openAppWindow(app: AppSummary) {
   windows.set(app.name, { win, view });
   note(`window:${app.name}`, { opened: true, frame, url: app.url });
 
-  const onFrame = () => {
+  const onFrame = (e?: unknown) => {
+    lastMoveEvent = (e as { data?: unknown })?.data;
     const f = win.getFrame() as Frame;
     const entry = windows.get(app.name);
     if (!entry || entry.win !== win) return;
@@ -372,7 +381,22 @@ async function main() {
   if (REPORT) void selfCheck();
 }
 
-/** With MAGIC_HOST_REPORT=1: open the first app, move its window, and record what the core reports. */
+const near = (a: Frame | undefined, b: Frame | undefined, tol = 2) =>
+  !!a && !!b && (["x", "y", "width", "height"] as const).every((k) => Math.abs(a[k] - b[k]) <= tol);
+
+function registryFrame(name: string): Frame | undefined {
+  try {
+    const reg = JSON.parse(readFileSync(P.registry, "utf8")) as Registry;
+    return reg.apps[name]?.frame;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * With MAGIC_HOST_REPORT=1: open the first app, move its window, close it and reopen it, and record the raw
+ * numbers at each step. What matters: does the window reopen where it was left?
+ */
 async function selfCheck() {
   const app = apps[0];
   if (!app) return note("selfCheck", "no apps");
@@ -380,15 +404,42 @@ async function selfCheck() {
   await Bun.sleep(4000);
   refreshApps();
   const entry = windows.get(app.name);
-  if (entry) {
-    const f = entry.win.getFrame() as Frame;
-    const moved = { x: f.x + 40, y: f.y + 30, width: f.width, height: f.height };
-    entry.win.setPosition(moved.x, moved.y);
-    // Whether setPosition emits "move" is unproven; send the frame the same way a move event would.
-    tracker.update(app.name, moved);
-    note("moved", { app: app.name, frame: moved });
+  if (!entry) return note("selfCheck", "window did not open");
+  const raw: Record<string, unknown> = {};
+  const before = entry.win.getFrame() as Frame;
+  raw.before = before;
+  const target = { x: before.x + 40, y: before.y + 30, width: before.width, height: before.height };
+  raw.setPositionTarget = target;
+  entry.win.setPosition(target.x, target.y);
+  await Bun.sleep(700);
+  let after = entry.win.getFrame() as Frame;
+  raw.afterSetPosition = after;
+  raw.lastMoveEvent = lastMoveEvent;
+  if (!near(after, target)) {
+    // setPosition and getFrame disagree: use setFrame, which takes the same frame the placement rule gives.
+    entry.win.setFrame(target.x, target.y, target.width, target.height);
+    await Bun.sleep(700);
+    after = entry.win.getFrame() as Frame;
+    raw.afterSetFrame = after;
   }
-  for (let i = 0; i < 10; i++) {
+  tracker.update(app.name, after);
+  await Bun.sleep(1200);
+  const saved = registryFrame(app.name);
+  raw.registry = saved;
+  entry.win.close();
+  await Bun.sleep(1000);
+  refreshApps();
+  await Bun.sleep(1000);
+  const again = apps.find((a) => a.name === app.name) ?? app;
+  raw.summaryFrame = again.frame;
+  openAppWindow(again);
+  await Bun.sleep(1500);
+  const reopened = windows.get(app.name)?.win.getFrame() as Frame | undefined;
+  raw.reopened = reopened;
+  const persisted = near(saved, after);
+  const stable = near(reopened, saved);
+  note("moved", { app: app.name, frame: after, persisted, reopenedWhereLeft: stable, ...raw });
+  for (let i = 0; i < 6; i++) {
     await Bun.sleep(1000);
     refreshApps();
   }
