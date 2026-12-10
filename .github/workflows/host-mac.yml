@@ -88,7 +88,7 @@ jobs:
               echo "--- lock holders"; find "$HOME/Library/Application Support" -name '.electrobun-prepare.lock' -exec lsof {} \; 2>/dev/null
               ps axo pid,ppid,command | grep -i magic | grep -v grep; break
             fi
-            [ -f "$MAGIC_DATA_DIR/host-report-0.0.1.json" ] && grep -q '"moved"' "$MAGIC_DATA_DIR/host-report-0.0.1.json" && break
+            [ -f "$MAGIC_DATA_DIR/host-report-0.0.1.json" ] && grep -q '"selfCheckDone"' "$MAGIC_DATA_DIR/host-report-0.0.1.json" && break
             sleep 1
           done
           sleep 8
@@ -113,6 +113,8 @@ jobs:
               && grep -q pomodoro "$OUT/mcp-mcpb.json" && ok_b=true
           fi
           jq -n --argjson a "$ok_a" --argjson b "$ok_b" '{mcpDirect: $a, mcpbLauncher: $b}' > "$OUT/mcp-checks.json"
+          # the host applies the update only after this file exists
+          touch "$MAGIC_DATA_DIR/allow-apply"
           cat "$OUT/mcp-checks.json"; tail -n 5 "$OUT/mcp-direct.err" "$OUT/mcp-mcpb.err" 2>/dev/null || true
       - name: Wait for the update to 0.0.2
         run: |
@@ -126,6 +128,8 @@ jobs:
           defaults read "$APP/Contents/Info" CFBundleShortVersionString > "$OUT/installed-version.txt" 2>&1 || true
       - name: Check and write report.json
         run: |
+          for f in "$OUT"/host-report*.json; do echo "--- $f"; jq . "$f" 2>&1 | head -n 200; done
+          echo "--- host.log"; head -n 200 "$OUT/host.log" 2>&1 || true
           r1="$OUT/host-report-0.0.1.json"; r2="$OUT/host-report-0.0.2.json"
           j() { jq -r "$1" "$2" 2>/dev/null || echo null; }
           socket=false; [ -S "$MAGIC_DATA_DIR/core.sock" ] && socket=true
@@ -133,7 +137,7 @@ jobs:
           app=$(j '.moved.app // empty' "$r1")
           port=$(j '.apps[0].port // empty' "$r1")
           portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
-          open=$(j '[.apps[]? | select(.open)] | length > 0' "$r1")
+          open=$(j '.moved.openBeforeClose // false' "$r1")
           persisted=$(j '.moved.persisted // false' "$r1")
           reopened=$(j '.moved.reopenedWhereLeft // false' "$r1")
           mcp=$(cat "$OUT/mcp-checks.json" 2>/dev/null || echo '{}')

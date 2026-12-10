@@ -328,6 +328,8 @@ async function checkForUpdate() {
     setUpdateStatus(updateReady ? undefined : "failed");
     updateTray();
     if (updateReady && REPORT) {
+      // CI applies only once the workflow has run its checks and created this file.
+      while (!existsSync(`${P.dataDir}/allow-apply`)) await Bun.sleep(500);
       note("updaterApply", "applying");
       await Updater.applyUpdate();
     }
@@ -375,10 +377,13 @@ async function main() {
   if (isFirstLaunch(P.dataDir) && !REPORT) showOnboarding();
   else if (!list.some((a) => a.open)) showLauncher();
 
-  void checkForUpdate();
-  setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS);
-
-  if (REPORT) void selfCheck();
+  const startUpdater = () => {
+    void checkForUpdate();
+    setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS);
+  };
+  // In the CI run the updater starts only after the self-check has written its result.
+  if (REPORT) void selfCheck().finally(startUpdater);
+  else startUpdater();
 }
 
 const near = (a: Frame | undefined, b: Frame | undefined, tol = 2) =>
@@ -398,50 +403,89 @@ function registryFrame(name: string): Frame | undefined {
  * numbers at each step. What matters: does the window reopen where it was left?
  */
 async function selfCheck() {
-  const app = apps[0];
-  if (!app) return note("selfCheck", "no apps");
-  openAppWindow(app);
-  await Bun.sleep(4000);
-  refreshApps();
-  const entry = windows.get(app.name);
-  if (!entry) return note("selfCheck", "window did not open");
   const raw: Record<string, unknown> = {};
-  const before = entry.win.getFrame() as Frame;
-  raw.before = before;
-  const target = { x: before.x + 40, y: before.y + 30, width: before.width, height: before.height };
-  raw.setPositionTarget = target;
-  entry.win.setPosition(target.x, target.y);
-  await Bun.sleep(700);
-  let after = entry.win.getFrame() as Frame;
-  raw.afterSetPosition = after;
-  raw.lastMoveEvent = lastMoveEvent;
-  if (!near(after, target)) {
-    // setPosition and getFrame disagree: use setFrame, which takes the same frame the placement rule gives.
-    entry.win.setFrame(target.x, target.y, target.width, target.height);
-    await Bun.sleep(700);
-    after = entry.win.getFrame() as Frame;
-    raw.afterSetFrame = after;
-  }
-  tracker.update(app.name, after);
-  await Bun.sleep(1200);
-  const saved = registryFrame(app.name);
-  raw.registry = saved;
-  entry.win.close();
-  await Bun.sleep(1000);
-  refreshApps();
-  await Bun.sleep(1000);
-  const again = apps.find((a) => a.name === app.name) ?? app;
-  raw.summaryFrame = again.frame;
-  openAppWindow(again);
-  await Bun.sleep(1500);
-  const reopened = windows.get(app.name)?.win.getFrame() as Frame | undefined;
-  raw.reopened = reopened;
-  const persisted = near(saved, after);
-  const stable = near(reopened, saved);
-  note("moved", { app: app.name, frame: after, persisted, reopenedWhereLeft: stable, ...raw });
-  for (let i = 0; i < 6; i++) {
-    await Bun.sleep(1000);
-    refreshApps();
+  const step = async <T>(key: string, fn: () => Promise<T> | T): Promise<T | undefined> => {
+    try {
+      return await fn();
+    } catch (e) {
+      raw[`error:${key}`] = String(e instanceof Error ? (e.stack ?? e) : e);
+      return undefined;
+    }
+  };
+  const openState = async (name: string) => {
+    const list = await core.request("apps.list", {});
+    setApps(list);
+    return list.find((a) => a.name === name)?.open ?? null;
+  };
+  /** Polls apps.list until the app's runtime is connected (open), up to 10 s. */
+  const waitOpen = async (name: string) => {
+    for (let i = 0; i < 20; i++) {
+      if ((await step("poll", () => openState(name))) === true) return true;
+      await Bun.sleep(500);
+    }
+    return false;
+  };
+  const app = apps[0];
+  let after: Frame | undefined;
+  let saved: Frame | undefined;
+  try {
+    if (!app) {
+      raw.error = "no apps";
+      return;
+    }
+    await step("open", () => openAppWindow(app));
+    raw.openedBefore = await waitOpen(app.name);
+    const entry = windows.get(app.name);
+    if (!entry) {
+      raw.error = "window did not open";
+      return;
+    }
+    const before = entry.win.getFrame() as Frame;
+    raw.before = before;
+    const target = { x: before.x + 40, y: before.y + 30, width: before.width, height: before.height };
+    raw.setPositionTarget = target;
+    await step("move", async () => {
+      entry.win.setPosition(target.x, target.y);
+      await Bun.sleep(700);
+      after = entry.win.getFrame() as Frame;
+      raw.afterSetPosition = after;
+      raw.lastMoveEvent = lastMoveEvent;
+      if (!near(after, target)) {
+        // setPosition and getFrame disagree: use setFrame, which takes the same frame the placement rule gives.
+        entry.win.setFrame(target.x, target.y, target.width, target.height);
+        await Bun.sleep(700);
+        after = entry.win.getFrame() as Frame;
+        raw.afterSetFrame = after;
+      }
+      tracker.update(app.name, after);
+      await Bun.sleep(1200);
+      saved = registryFrame(app.name);
+      raw.registry = saved;
+    });
+    raw.openBeforeClose = await step("state", () => openState(app.name));
+    await step("close", async () => {
+      entry.win.close();
+      await Bun.sleep(1000);
+      await openState(app.name);
+      const again = apps.find((a) => a.name === app.name) ?? app;
+      raw.summaryFrame = again.frame;
+      openAppWindow(again);
+    });
+    raw.openAfterReopen = await waitOpen(app.name);
+    const reopened = windows.get(app.name)?.win.getFrame() as Frame | undefined;
+    raw.reopened = reopened;
+  } catch (e) {
+    raw.error = String(e instanceof Error ? (e.stack ?? e) : e);
+  } finally {
+    const reopened = raw.reopened as Frame | undefined;
+    note("moved", {
+      app: app?.name,
+      frame: after,
+      persisted: near(saved, after),
+      reopenedWhereLeft: near(reopened, saved),
+      ...raw,
+    });
+    note("selfCheckDone", true);
   }
 }
 
