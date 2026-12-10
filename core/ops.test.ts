@@ -533,3 +533,50 @@ describe("runtime hub and loading", () => {
       await expect(call).rejects.toBeInstanceOf(ToolError);
   });
 });
+
+describe("registry follows the apps dir", () => {
+  const seed = async (apps: string, name: string, extra: Record<string, string> = {}) => {
+    await mkdir(join(apps, name), { recursive: true });
+    await Bun.write(join(apps, name, "app.json"), JSON.stringify({ name, title: `T ${name}` }));
+    await Bun.write(join(apps, name, "main.tsx"), GOOD);
+    for (const [k, v] of Object.entries(extra)) await Bun.write(join(apps, name, k), v);
+  };
+
+  test("copied-in apps (with and without .git) are adopted, served and writable; invalid ones skipped; deleted ones dropped", async () => {
+    const s = await setup();
+    await s.core.stop();
+    await seed(s.p.appsDir, "plain");
+    await seed(s.p.appsDir, "withgit");
+    const g = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: join(s.p.appsDir, "withgit") });
+    g("init", "-q");
+    g("add", ".");
+    g("-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "seed");
+    await mkdir(join(s.p.appsDir, "junk"), { recursive: true });
+    await Bun.write(join(s.p.appsDir, "junk", "app.json"), "{nope");
+    await seed(s.p.appsDir, "wrongname");
+    await Bun.write(
+      join(s.p.appsDir, "wrongname", "app.json"),
+      JSON.stringify({ name: "other", title: "x" }),
+    );
+
+    const s2 = await setup(s.p);
+    const apps = await s2.core.list();
+    expect(apps.map((a) => a.name)).toEqual(["plain", "withgit"]);
+    for (const a of apps) {
+      expect(a.port).toBeGreaterThanOrEqual(PORT_RANGE.from);
+      expect((await fetch(a.url)).status).toBe(200);
+      const before = (await commits(s2.dir(a.name))).length;
+      expect(before).toBe(1);
+      const r = await s2.core.app_write({ name: a.name, files: [{ path: "x.ts", content: "export {};\n" }] });
+      expect(r.saved).toBe(true);
+      expect(await commits(s2.dir(a.name))).toHaveLength(2);
+    }
+
+    await s2.core.stop();
+    await rm(s2.dir("plain"), { recursive: true });
+    const s3 = await setup(s.p);
+    expect((await s3.core.list()).map((a) => a.name)).toEqual(["withgit"]);
+    const reg = JSON.parse(await Bun.file(join(s.p.dataDir, "registry.json")).text());
+    expect(Object.keys(reg.apps)).toEqual(["withgit"]);
+  });
+});

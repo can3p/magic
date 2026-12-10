@@ -1,5 +1,5 @@
 // CoreOps: what each MCP tool does, plus the app lifecycle the host needs (ports, registry, summaries).
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import {
   type AppSummary,
   appOrigin,
@@ -273,14 +273,40 @@ export function createOps(deps: OpsDeps): Core {
       await save();
     },
     async start() {
+      // Registry follows the apps dir: adopt valid app directories, drop entries whose directory is gone.
+      async function syncWithDisk(): Promise<void> {
+        for (const name of Object.keys(registry.apps)) {
+          if (!(await store.exists(name))) {
+            console.error(`app ${name} is gone from the apps dir; dropping it from the registry`);
+            delete registry.apps[name];
+          }
+        }
+        for (const e of await readdir(paths.appsDir, { withFileTypes: true })) {
+          const name = e.name;
+          if (!e.isDirectory() || name.startsWith(".") || registry.apps[name]) continue;
+          if (!(await store.valid(name))) {
+            console.error(`skipping ${name}: no valid app.json with a matching name`);
+            continue;
+          }
+          try {
+            await store.ensureRepo(name);
+          } catch (err) {
+            console.error(`skipping ${name}: cannot set up its repo: ${(err as Error).message}`);
+            continue;
+          }
+          const server = listen(name);
+          servers.set(name, server);
+          registry.apps[name] = { port: server.port, createdAt: new Date().toISOString() };
+          console.error(`adopted app ${name} on port ${server.port}`);
+        }
+      }
+
       await mkdir(paths.appsDir, { recursive: true });
       await mkdir(paths.dataDir, { recursive: true });
       registry = await loadRegistry(paths.registry);
+      await syncWithDisk();
       for (const [name, reg] of Object.entries(registry.apps)) {
-        if (!(await store.exists(name))) {
-          console.error(`app ${name} is in the registry but its directory is gone; skipping`);
-          continue;
-        }
+        if (servers.has(name)) continue;
         const server = listen(name, reg.port);
         servers.set(name, server);
         reg.port = server.port;

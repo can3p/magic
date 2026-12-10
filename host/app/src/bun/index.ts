@@ -58,10 +58,11 @@ const tracker = new FrameTracker((name, frame) => {
   core.request("window.frame", { name, frame }).catch((e) => log(`window.frame ${name}: ${e}`));
 });
 
+const coreEnv: Record<string, string | undefined> = { ...process.env, [ENV.libDir]: libDir };
 const core = new CoreClient({
   command: process.execPath,
   args: [coreEntry],
-  env: { ...process.env, [ENV.libDir]: libDir },
+  env: coreEnv,
   log,
   onEvent: (ev) => {
     switch (ev.event) {
@@ -281,6 +282,7 @@ async function quit() {
 async function main() {
   const local = await Updater.getLocalInfo();
   version = local.version;
+  coreEnv[ENV.version] = version;
   note("version", { version, channel: local.channel, pid: process.pid });
 
   tray = new Tray({ title: "Magic" });

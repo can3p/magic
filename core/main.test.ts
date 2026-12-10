@@ -11,6 +11,7 @@ test("bun core/main.ts prints ready first, answers apps.list and exits 0 on shut
       MAGIC_APPS_DIR: join(root, "apps"),
       MAGIC_DATA_DIR: join(root, "data"),
       MAGIC_LIB_DIR: join(root, "lib"),
+      MAGIC_VERSION: "9.8.7",
     },
     stdin: "pipe",
     stdout: "pipe",
@@ -34,7 +35,7 @@ test("bun core/main.ts prints ready first, answers apps.list and exits 0 on shut
     const ready = await next();
     expect(ready).toMatchObject({
       event: "ready",
-      version: "0.0.0-dev",
+      version: "9.8.7",
       socket: join(root, "data", "core.sock"),
     });
     proc.stdin.write(`${JSON.stringify({ id: 1, method: "apps.list", params: {} })}\n`);

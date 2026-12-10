@@ -3,7 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir } from "node:fs/promises";
-import { type CoreEvent, type CoreResponse, type HostRequest, paths } from "./contracts.ts";
+import { type CoreEvent, type CoreResponse, ENV, type HostRequest, paths } from "./contracts.ts";
 import { startBridge } from "./mcp/index.ts";
 import { createOps } from "./ops.ts";
 
@@ -11,6 +11,7 @@ import { createOps } from "./ops.ts";
 console.log = console.error;
 
 async function version(): Promise<string> {
+  if (process.env[ENV.version]) return process.env[ENV.version] as string;
   try {
     const pkg = (await Bun.file(`${import.meta.dir}/../package.json`).json()) as { version?: string };
     return pkg.version ?? "0.0.0-dev";

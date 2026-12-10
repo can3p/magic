@@ -9,6 +9,7 @@ import {
   type AppJson,
   type FilePatch,
   type FileWrite,
+  isAppName,
   isAppPath,
   MAX_APP_BYTES,
   MAX_FILE_BYTES,
@@ -35,6 +36,31 @@ export class AppStore {
 
   async exists(name: string): Promise<boolean> {
     return fs.existsSync(join(this.dir(name), "app.json"));
+  }
+
+  /** Does `<appsDir>/<name>/app.json` parse, with `name` equal to the directory and a valid app name? */
+  async valid(name: string): Promise<boolean> {
+    if (!isAppName(name)) return false;
+    try {
+      const j = JSON.parse(await Bun.file(join(this.dir(name), "app.json")).text());
+      return j?.name === name && typeof j.title === "string";
+    } catch {
+      return false;
+    }
+  }
+
+  /** Give a directory without a git repo one, with a first commit of its files. */
+  async ensureRepo(name: string): Promise<void> {
+    const dir = this.dir(name);
+    if (fs.existsSync(join(dir, ".git"))) {
+      const hasCommit = await this.head(name).then(
+        () => true,
+        () => false,
+      );
+      if (hasCommit) return;
+    } else await git.init({ fs, dir, defaultBranch: "main" });
+    for (const f of await this.list(name)) await git.add({ fs, dir, filepath: f.path });
+    await git.commit({ fs, dir, message: `Import ${name}`, author: AUTHOR, committer: AUTHOR });
   }
 
   async readAppJson(name: string): Promise<AppJson> {
