@@ -35,7 +35,8 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
 - **Apps on disk.** `~/Magic/apps/<name>/` (`MAGIC_APPS_DIR`) holds `app.json` (name, title, entry,
   initial window size: nothing machine-local) and the source; it is a git repo, and every write or revert
   is one commit. Git is isomorphic-git, so a clean Mac needs no Xcode tools. Machine-local state (each
-  app's port and window frame) is the core's `registry.json` in the data dir (`MAGIC_DATA_DIR`, default
+  app's port and window frame) is the core's `registry.json`, which follows the apps dir (an app copied
+  in is picked up at the next start; one deleted is dropped), in the data dir (`MAGIC_DATA_DIR`, default
   `~/Library/Application Support/Magic`), next to the bridge's socket and token.
 - **Serving.** Each app has a port from 41000–41999, kept in the registry so its origin, and the storage
   that hangs off it, stay the same. A port serves `/` (an `index.html` the core generates: import map,

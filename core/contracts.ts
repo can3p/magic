@@ -14,6 +14,8 @@ export const ENV = {
   libDir: "MAGIC_LIB_DIR",
   /** Command `magic mcp` runs to start Magic when the socket is down. Default `open -b dev.magic.app`. */
   launch: "MAGIC_LAUNCH",
+  /** Magic's version, set by the host for the core it spawns; the core reports it. Default "0.0.0-dev". */
+  version: "MAGIC_VERSION",
 } as const;
 
 export const BUNDLE_ID = "dev.magic.app";
@@ -149,7 +151,11 @@ export function indexHtml(app: AppJson): string {
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
-/** `<dataDir>/registry.json`, owned and written by the core only. */
+/**
+ * `<dataDir>/registry.json`, owned and written by the core only. It follows the apps dir: at start the
+ * core adds every `<appsDir>/<name>/` with a valid app.json whose name matches (giving it a port, and a
+ * git repo with a first commit if it has none) and drops entries whose directory is gone.
+ */
 export type Registry = {
   version: 1;
   apps: Record<string, { port: number; frame?: Frame; createdAt: string }>;
