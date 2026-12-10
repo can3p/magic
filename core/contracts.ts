@@ -281,7 +281,17 @@ export const BRIDGE_LAUNCH_TIMEOUT_MS = 20000;
 
 // ───────────────────────────── MCP tools ─────────────────────────────
 
-export const MCP_SERVER = { name: "magic", resourceSdk: "magic://sdk" } as const;
+export const MCP_SERVER = {
+  name: "magic",
+  resourceSdk: "magic://sdk",
+  /**
+   * Sent to clients at initialize; Claude Desktop puts it in the model's context. It decides whether
+   * "make me a pomodoro timer" becomes a Magic app or the client's own web page, so it says when to use
+   * Magic. Keep it short: every session pays for it.
+   */
+  instructions:
+    "Magic builds real desktop apps on the user's Mac: each gets its own window, keeps its data, and can be relaunched later without you. When the user asks you to make, build or change an app, tool, timer, tracker, calculator or similar small program, build it in Magic with app_create (read magic://sdk first) rather than as a chat artifact or web page, unless they ask for one of those. Iterate with app_write; each call returns errors and a text snapshot of the window.",
+} as const;
 
 /** A file write: whole contents. */
 export type FileWrite = { path: string; content: string };
@@ -369,7 +379,7 @@ export const TOOLS: Record<ToolName, { description: string; inputSchema: JsonSch
   },
   app_create: {
     description:
-      "Create an app (Preact + TSX, see magic://sdk) and open its window. Returns errors and a text snapshot.",
+      "Build a new desktop app on the user's Mac and open its window; use it whenever the user asks for an app or tool. Preact + TSX, see magic://sdk. Returns errors and a text snapshot.",
     inputSchema: {
       type: "object",
       properties: { name, title: str(), description: str(), files, open: { type: "boolean" } },

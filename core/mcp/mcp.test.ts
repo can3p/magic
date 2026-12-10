@@ -96,6 +96,7 @@ describe("bridge", () => {
     await start(ops);
     const c = await client();
     try {
+      expect(c.getInstructions()).toBe(MCP_SERVER.instructions);
       const { tools } = await c.listTools();
       expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(TOOLS).sort());
       for (const t of tools) {

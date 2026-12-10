@@ -180,7 +180,7 @@ function ensureToken(dataDir: string, tokenPath: string): string {
 function makeServer(ops: CoreOps, libDir: string, version: string): Server {
   const server = new Server(
     { name: MCP_SERVER.name, version },
-    { capabilities: { tools: {}, resources: {} } },
+    { capabilities: { tools: {}, resources: {} }, instructions: MCP_SERVER.instructions },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: Object.entries(TOOLS).map(([n, t]) => ({

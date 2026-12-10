@@ -8,7 +8,8 @@ wrong. You then ask for changes in plain words.
 
 ## Try it
 
-1. Ask your agent: "make me a pomodoro timer". *You see:* the agent calls `app_create`, and a window with a
+1. Ask your agent: "make me a pomodoro timer". If it answers with a web page in the chat instead, say "in
+   Magic". *You see:* the agent calls `app_create`, and a window with a
    timer opens.
 2. Watch the agent. After every write it gets the page's errors and a text snapshot of the window, so it can
    correct itself without you describing what went wrong.

@@ -55,7 +55,8 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
   the token from `core.token` (mode 0600), then passes MCP's JSON-RPC through unchanged. If the socket is
   down it starts Magic (`open -b dev.magic.app`, or `MAGIC_LAUNCH`) and retries for 20 s. The core runs
   the MCP server: eight tools (`app_list`, `app_create`, `app_read`, `app_write`, `app_snapshot`,
-  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`, copied into the lib dir). The server (`core/mcp/`) only validates input and
+  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`, copied into the lib dir). At connect it sends instructions (`MCP_SERVER.instructions`) saying that apps the user asks for are built
+  in Magic, not as the client's own web page. The server (`core/mcp/`) only validates input and
   renders results as text; the work is `CoreOps`, implemented in `core/ops.ts`, and expected failures are
   `ToolError`s, returned to the agent as tool errors.
 - **One call per iteration.** `app_write` checks paths, applies patches (each `old` must match once) and
