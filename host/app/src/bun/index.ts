@@ -25,7 +25,14 @@ import {
   markOnboarded,
   onboardingRoutes,
 } from "../../../onboarding/onboarding.ts";
-import { placeWindow, type Screen as ScreenRect } from "../../../placement.ts";
+import {
+  type Chrome,
+  createFrame,
+  NO_CHROME,
+  placeWindow,
+  type Screen as ScreenRect,
+  updateChrome,
+} from "../../../placement.ts";
 import launcherHtml from "../launcher/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -65,6 +72,7 @@ let apps: AppSummary[] = [];
 const windows = new Map<string, { win: BrowserWindow; view: BrowserView }>();
 let cascade = 0;
 let lastMoveEvent: unknown;
+let chrome: Chrome = NO_CHROME;
 let launcher: BrowserWindow | undefined;
 let onboarding: BrowserWindow | undefined;
 let updateReady = false;
@@ -147,7 +155,10 @@ function openAppWindow(app: AppSummary) {
     existing.win.focus();
     return;
   }
-  const frame = placeWindow(app, screens(), cascade++);
+  const requested = placeWindow(app, screens(), cascade++);
+  // getFrame and move events report the outer frame (title bar included); the constructor takes the
+  // content frame. Create with the measured difference removed so the outer frame round-trips.
+  const frame = createFrame(requested, chrome);
   const win = new BrowserWindow({ title: app.title, html: "<body></body>", frame });
   const view = new BrowserView({
     windowId: win.id,
@@ -157,7 +168,48 @@ function openAppWindow(app: AppSummary) {
     autoResize: true,
   } as never);
   windows.set(app.name, { win, view });
-  note(`window:${app.name}`, { opened: true, frame, url: app.url });
+  const created = win.getFrame() as Frame;
+  const info: Record<string, unknown> = {
+    opened: true,
+    requested,
+    created: frame,
+    actual: created,
+    chrome,
+    url: app.url,
+  };
+  note(`window:${app.name}`, info);
+  setTimeout(() => {
+    try {
+      const actual = win.getFrame() as Frame;
+      info.actualLater = actual;
+      if (near(actual, requested) || windows.get(app.name)?.win !== win)
+        return note(`window:${app.name}`, info);
+      chrome = updateChrome(requested, actual, chrome);
+      const fix = createFrame(requested, chrome);
+      win.setFrame(fix.x, fix.y, fix.width, fix.height);
+      info.correctedWith = fix;
+      info.chromeAfter = chrome;
+      setTimeout(() => {
+        try {
+          let now = win.getFrame() as Frame;
+          if (!near(now, requested)) {
+            // setFrame takes outer coordinates after all: undo the correction and set the outer frame.
+            chrome = NO_CHROME;
+            win.setFrame(requested.x, requested.y, requested.width, requested.height);
+            info.fellBackToOuterSetFrame = true;
+            now = win.getFrame() as Frame;
+          }
+          info.corrected = now;
+        } catch (e) {
+          info.correctError = String(e);
+        }
+        note(`window:${app.name}`, info);
+      }, 300);
+    } catch (e) {
+      info.correctError = String(e);
+    }
+    note(`window:${app.name}`, info);
+  }, 300);
 
   const onFrame = (e?: unknown) => {
     lastMoveEvent = (e as { data?: unknown })?.data;
@@ -463,26 +515,38 @@ async function selfCheck() {
       raw.registry = saved;
     });
     raw.openBeforeClose = await step("state", () => openState(app.name));
-    await step("close", async () => {
-      entry.win.close();
-      await Bun.sleep(1000);
-      await openState(app.name);
-      const again = apps.find((a) => a.name === app.name) ?? app;
-      raw.summaryFrame = again.frame;
-      openAppWindow(again);
-    });
-    raw.openAfterReopen = await waitOpen(app.name);
-    const reopened = windows.get(app.name)?.win.getFrame() as Frame | undefined;
-    raw.reopened = reopened;
+    const cycles: unknown[] = [];
+    for (let n = 1; n <= 2; n++) {
+      const cycle: Record<string, unknown> = { n };
+      cycles.push(cycle);
+      await step(`cycle${n}`, async () => {
+        windows.get(app.name)?.win.close();
+        await Bun.sleep(1000);
+        await openState(app.name);
+        const again = apps.find((a) => a.name === app.name) ?? app;
+        cycle.summaryFrame = again.frame;
+        openAppWindow(again);
+        cycle.open = await waitOpen(app.name);
+        await Bun.sleep(1500); // the creation correction runs after 300 ms; the tracker flushes after 500 ms
+        const f = windows.get(app.name)?.win.getFrame() as Frame | undefined;
+        const reg = registryFrame(app.name);
+        cycle.reopened = f;
+        cycle.registry = reg;
+        cycle.matches = near(f, saved) && near(reg, saved);
+      });
+    }
+    raw.cycles = cycles;
+    raw.openAfterReopen = (cycles[1] as { open?: boolean }).open;
+    raw.reopened = (cycles[1] as { reopened?: Frame }).reopened;
   } catch (e) {
     raw.error = String(e instanceof Error ? (e.stack ?? e) : e);
   } finally {
-    const reopened = raw.reopened as Frame | undefined;
+    const cycles = (raw.cycles ?? []) as { matches?: boolean }[];
     note("moved", {
       app: app?.name,
       frame: after,
       persisted: near(saved, after),
-      reopenedWhereLeft: near(reopened, saved),
+      reopenedWhereLeft: cycles.length === 2 && cycles.every((c) => c.matches === true),
       ...raw,
     });
     note("selfCheckDone", true);

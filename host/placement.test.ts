@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { placeWindow, type Screen } from "./placement.ts";
+import type { Frame } from "../core/contracts.ts";
+import { createFrame, NO_CHROME, placeWindow, type Screen, updateChrome } from "./placement.ts";
 
 const screen: Screen = { x: 0, y: 0, width: 1440, height: 900 };
 const window = { width: 480, height: 640 };
@@ -32,5 +33,35 @@ describe("placeWindow", () => {
   test("a window larger than the screen is shrunk to it", () => {
     const r = placeWindow({ window: { width: 5000, height: 5000 } }, [screen]);
     expect(r).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+  });
+});
+
+describe("window chrome correction", () => {
+  const requested = { x: 10, y: 20, width: 500, height: 400 };
+  // A fake window system: the outer frame is the created frame plus a 32 pt title bar.
+  const outer = (created: Frame) => ({ ...created, height: created.height + 32 });
+
+  test("measures the title bar from the first window and creates the next one so it round-trips", () => {
+    const first = outer(createFrame(requested, NO_CHROME));
+    expect(first.height).toBe(432);
+    const chrome = updateChrome(requested, first, NO_CHROME);
+    expect(chrome).toEqual({ dw: 0, dh: 32 });
+    expect(outer(createFrame(requested, chrome))).toEqual(requested);
+  });
+
+  test("a window that already matches leaves the estimate alone (the delta is not applied twice)", () => {
+    const chrome = { dw: 0, dh: 32 };
+    expect(updateChrome(requested, outer(createFrame(requested, chrome)), chrome)).toEqual(chrome);
+  });
+
+  test("reopening repeatedly does not grow the window", () => {
+    let chrome = NO_CHROME;
+    let frame = requested;
+    for (let i = 0; i < 4; i++) {
+      const actual = outer(createFrame(frame, chrome));
+      chrome = updateChrome(frame, actual, chrome);
+      frame = outer(createFrame(frame, chrome));
+    }
+    expect(frame).toEqual(requested);
   });
 });

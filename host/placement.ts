@@ -34,3 +34,29 @@ export function placeWindow(
     height,
   };
 }
+
+/** How much larger the window's outer frame (what getFrame and move events report) is than the frame it was created with. */
+export type Chrome = { dw: number; dh: number };
+export const NO_CHROME: Chrome = { dw: 0, dh: 0 };
+
+/** The frame to create a window with so that its outer frame comes out as `requested`. */
+export function createFrame(requested: Frame, chrome: Chrome): Frame {
+  return {
+    x: requested.x,
+    y: requested.y,
+    width: requested.width - chrome.dw,
+    height: requested.height - chrome.dh,
+  };
+}
+
+/**
+ * The chrome estimate after a window created with `createFrame(requested, chrome)` reported `actual`:
+ * the old estimate plus whatever is still missing. Applying it once is exact; feeding it an `actual`
+ * that already matches `requested` changes nothing, so the correction is never applied twice.
+ */
+export function updateChrome(requested: Frame, actual: Frame, chrome: Chrome): Chrome {
+  return {
+    dw: chrome.dw + (actual.width - requested.width),
+    dh: chrome.dh + (actual.height - requested.height),
+  };
+}
