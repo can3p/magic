@@ -3,10 +3,11 @@
 //
 // Electrobun calls used here, unproven on a Linux box: Tray.setMenu/on("tray-clicked"), BrowserWindow.on
 // ("move"|"resize"|"close"), getFrame/setFrame/setPosition/focus/close, BrowserView({windowId, partition,
-// url, frame, autoResize}), Screen.getAllDisplays, Updater.*, Utils.quit.
+// url, frame, autoResize}), Screen.getAllDisplays, Updater.*, Utils.quit, Utils.showNotification,
+// Utils.showMessageBox, ApplicationMenu.setApplicationMenu/on("application-menu-clicked").
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { BrowserView, BrowserWindow, Screen, Tray, Updater, Utils } from "electrobun/main";
+import { ApplicationMenu, BrowserView, BrowserWindow, Screen, Tray, Updater, Utils } from "electrobun/main";
 import {
   type AppSummary,
   ENV,
@@ -17,7 +18,7 @@ import {
 } from "../../../../core/contracts.ts";
 import { CoreClient } from "../../../core-client.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
-import { ACTION, buildMenu, parseOpenAction } from "../../../menu.ts";
+import { ACTION, buildApplicationMenu, buildMenu, parseOpenAction } from "../../../menu.ts";
 import onboardingHtml from "../../../onboarding/index.html" with { type: "text" };
 import {
   CLAUDE_DESKTOP_APP,
@@ -33,6 +34,19 @@ import {
   type Screen as ScreenRect,
   updateChrome,
 } from "../../../placement.ts";
+import {
+  checkFailed,
+  checkStarted,
+  downloadDone,
+  downloadFailed,
+  initialUpdate,
+  notificationFor,
+  noUpdate,
+  restartText,
+  type UpdateState,
+  updateFound,
+  updateView,
+} from "../../../update-state.ts";
 import launcherHtml from "../launcher/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -75,8 +89,7 @@ let lastMoveEvent: unknown;
 let chrome: Chrome = NO_CHROME;
 let launcher: BrowserWindow | undefined;
 let onboarding: BrowserWindow | undefined;
-let updateReady = false;
-let updateStatus: string | undefined;
+let update: UpdateState = initialUpdate("unknown");
 let tray: Tray | undefined;
 let quitting = false;
 
@@ -119,7 +132,8 @@ const core = new CoreClient({
   onFatal: (reason) => {
     log(`core is gone: ${reason}`);
     note("coreFatal", reason);
-    if (!quitting) setUpdateStatus("core stopped; restart Magic");
+    if (!quitting)
+      void Utils.showNotification({ title: "Magic", body: "Magic's core stopped. Quit and reopen Magic." });
   },
 });
 
@@ -253,6 +267,15 @@ const launcherServer = Bun.serve({
     if (req.method === "GET" && path === "/apps") {
       return Response.json(apps.map((a) => ({ ...a, open: windows.has(a.name) || a.open })));
     }
+    if (req.method === "GET" && path === "/update") return Response.json(updateView(update));
+    if (req.method === "POST" && path === "/update/check") {
+      void checkForUpdate(true);
+      return new Response("ok");
+    }
+    if (req.method === "POST" && path === "/update/restart") {
+      void confirmRestart();
+      return new Response("ok");
+    }
     const m = path.match(/^\/(open|quit)\/([a-z0-9-]+)$/);
     if (req.method === "POST" && m) {
       const [, verb, name] = m;
@@ -324,7 +347,7 @@ function showOnboarding() {
   }
   const frame = placeWindow({ window: { width: 460, height: 460 } }, screens(), 0);
   const win = new BrowserWindow({
-    title: "Connect an agent",
+    title: "Welcome to Magic",
     url: `http://127.0.0.1:${onboardingServer.port}/${onboardingToken}/`,
     frame,
   });
@@ -336,22 +359,25 @@ function showOnboarding() {
   note("onboarding", { shown: true });
 }
 
-// ───────────── tray ─────────────
+// ───────────── tray and application menu ─────────────
 function updateTray() {
-  if (!tray) return;
-  tray.setMenu(buildMenu({ apps, updateReady, updateStatus }));
+  tray?.setMenu(buildMenu({ apps, update }));
+  ApplicationMenu.setApplicationMenu(buildApplicationMenu(update) as never);
 }
 
-function setUpdateStatus(s: string | undefined) {
-  updateStatus = s;
-  updateTray();
-}
-
-function onTrayAction(action: string) {
+function onMenuAction(action: string) {
   if (action === ACTION.launcher) return showLauncher();
   if (action === ACTION.connect) return showOnboarding();
-  if (action === ACTION.update) return void checkForUpdate();
-  if (action === ACTION.restart) return void Updater.applyUpdate();
+  if (action === ACTION.update) return void checkForUpdate(true);
+  if (action === ACTION.restart) return void confirmRestart();
+  if (action === ACTION.about) {
+    return void Utils.showMessageBox({
+      type: "info",
+      title: "About Magic",
+      message: `Magic ${update.version}`,
+      buttons: ["OK"],
+    });
+  }
   if (action === ACTION.quit) return void quit();
   const name = parseOpenAction(action);
   const app = apps.find((a) => a.name === name);
@@ -359,27 +385,57 @@ function onTrayAction(action: string) {
 }
 
 // ───────────── updater ─────────────
-let checking = false;
-async function checkForUpdate() {
-  if (checking || updateReady) return;
-  checking = true;
+function setUpdate(next: UpdateState) {
+  update = next;
+  updateTray();
+  const n = notificationFor(next);
+  if (n) {
+    try {
+      Utils.showNotification(n);
+    } catch (e) {
+      log(`notification: ${e}`);
+    }
+  }
+}
+
+async function confirmRestart() {
+  if (update.phase !== "ready") return;
+  const { response } = await Utils.showMessageBox({
+    type: "question",
+    title: `Restart to Update to ${update.available}`,
+    message: `Restart to Update to ${update.available}?`,
+    detail: restartText(update.available ?? ""),
+    buttons: ["Restart now", "Later"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) await Updater.applyUpdate();
+}
+
+async function checkForUpdate(manual = false) {
+  if (update.phase === "checking" || update.phase === "downloading" || update.phase === "ready") return;
   try {
-    setUpdateStatus("checking");
+    setUpdate(checkStarted(update, manual));
     const u = await Updater.checkForUpdate();
     note("updaterCheck", { updateAvailable: u.updateAvailable, version: u.version, error: u.error });
-    if (!u.updateAvailable) return setUpdateStatus(u.error ? "failed" : "up to date");
-    setUpdateStatus("downloading");
+    if (!u.updateAvailable) {
+      return setUpdate(u.error ? checkFailed(update, u.error, Date.now()) : noUpdate(update, Date.now()));
+    }
+    setUpdate(updateFound(update, u.version));
     // The updater can report UpdatePreparationBusy while another process holds its prepare lock; retry.
-    for (let i = 0; i < 12 && !updateReady; i++) {
+    let ready = false;
+    let error: string | undefined;
+    for (let i = 0; i < 12 && !ready; i++) {
       await Updater.downloadUpdate();
       const info = Updater.updateInfo();
-      updateReady = !!info.updateReady;
-      note("updaterDownload", { try: i, ready: updateReady, error: info.error });
-      if (!updateReady) await Bun.sleep(5000);
+      ready = !!info.updateReady;
+      error = info.error || undefined;
+      note("updaterDownload", { try: i, ready, error });
+      if (!ready) await Bun.sleep(5000);
     }
-    setUpdateStatus(updateReady ? undefined : "failed");
-    updateTray();
-    if (updateReady && REPORT) {
+    if (!ready) return setUpdate(downloadFailed(update, error ?? "download did not finish", Date.now()));
+    setUpdate(downloadDone(update, Date.now()));
+    if (REPORT) {
       // CI applies only once the workflow has run its checks and created this file.
       while (!existsSync(`${P.dataDir}/allow-apply`)) await Bun.sleep(500);
       note("updaterApply", "applying");
@@ -388,9 +444,7 @@ async function checkForUpdate() {
   } catch (e) {
     log(`update check: ${e}`);
     note("updaterError", String(e));
-    setUpdateStatus("failed");
-  } finally {
-    checking = false;
+    setUpdate(checkFailed(update, String(e), Date.now()));
   }
 }
 
@@ -410,6 +464,7 @@ async function quit() {
 async function main() {
   const local = await Updater.getLocalInfo();
   version = local.version;
+  update = initialUpdate(version);
   onboardingVersion = local.version;
   coreEnv[ENV.version] = version;
   note("version", { version, channel: local.channel, pid: process.pid });
@@ -417,7 +472,11 @@ async function main() {
   tray = new Tray({ title: "Magic" });
   tray.on("tray-clicked", (e: unknown) => {
     const action = (e as { data?: { action?: string } })?.data?.action;
-    if (action) onTrayAction(action);
+    if (action) onMenuAction(action);
+  });
+  ApplicationMenu.on("application-menu-clicked", (e: unknown) => {
+    const action = (e as { data?: { action?: string } })?.data?.action;
+    if (action) onMenuAction(action);
   });
   updateTray();
 
@@ -430,8 +489,8 @@ async function main() {
   else if (!list.some((a) => a.open)) showLauncher();
 
   const startUpdater = () => {
-    void checkForUpdate();
-    setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS);
+    void checkForUpdate(false);
+    setInterval(() => void checkForUpdate(false), UPDATE_EVERY_MS);
   };
   // In the CI run the updater starts only after the self-check has written its result.
   if (REPORT) void selfCheck().finally(startUpdater);

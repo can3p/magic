@@ -9,11 +9,13 @@ server too.
 ## Try it
 
 1. Open Magic. On first launch the "Welcome to Magic" window shows. Later, choose "Connect an agent…" from the
-   menu bar. *You see:* two buttons, Connect Claude Desktop and Connect Claude Code.
+   menu bar item or the Magic menu next to the Apple menu. *You see:* the "Welcome to Magic" window with two
+   buttons, Connect Claude Desktop and Connect Claude Code.
 2. For Claude Desktop, click Connect Claude Desktop. Magic opens a `.mcpb` bundle in Claude Desktop.
    *You see:* Claude Desktop asking you to install Magic; approve it there. If Claude Desktop is not
    installed, the window links to its download page.
-3. For Claude Code, click Connect Claude Code. *You see:* a `claude mcp add magic -- …` line, copied to your
+3. For Claude Code, click Connect Claude Code. *You see:* the grey box, which reads "The command appears here when you click." until then, fills with a
+   `claude mcp add magic -- …` line, copied to your
    clipboard. Paste it into a terminal and run it.
 4. Check it worked: ask the agent "list my Magic apps". *You see:* the agent calls `app_list` and answers,
    with an empty list on a fresh install.

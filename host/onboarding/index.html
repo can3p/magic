@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Connect an agent</title>
+    <title>Welcome to Magic</title>
     <style>
       body { font: 14px -apple-system, system-ui, sans-serif; margin: 0; padding: 24px; color: #222; background: #fafafa; }
       h1 { font-size: 22px; margin: 0 0 8px; }
@@ -10,6 +10,7 @@
       .step { border-top: 1px solid #ddd; padding: 14px 0; }
       button { font: inherit; padding: 6px 14px; }
       code { display: block; margin-top: 8px; padding: 8px; background: #eee; border-radius: 4px; word-break: break-all; user-select: all; }
+      code.hint { color: #888; font-style: italic; user-select: none; }
       #desktop-msg, #code-msg { margin-top: 8px; color: #666; }
       @media (prefers-color-scheme: dark) { body { color: #eee; background: #222; } .step { border-color: #444; } code { background: #333; } #desktop-msg, #code-msg { color: #aaa; } }
     </style>
@@ -24,7 +25,7 @@
     <div class="step">
       <button id="code">Connect Claude Code</button>
       <div id="code-msg"></div>
-      <code id="cmd" hidden></code>
+      <code id="cmd" class="hint">The command appears here when you click.</code>
     </div>
     <div class="step">
       <strong>Try it:</strong> ask your agent <em>"make me a pomodoro timer"</em>.
@@ -50,7 +51,7 @@
       $("code").onclick = async () => {
         const r = await post("/connect-code");
         $("cmd").textContent = r.command;
-        $("cmd").hidden = false;
+        $("cmd").classList.remove("hint");
         $("code-msg").textContent = r.ok ? "Copied. Paste it into a terminal." : "Could not copy; select the command below.";
       };
     </script>

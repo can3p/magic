@@ -3,17 +3,34 @@
 ## What it does
 
 Magic updates itself from GitHub Releases. It checks when it starts and every 6 hours, and you can check
-from the menu.
+yourself. The version you run is written in three places: the first line of the menu bar menu ("Magic 0.2.1"),
+the footer of the launcher window, and About Magic in the Magic menu next to the Apple menu.
 
 ## Try it
 
-1. Click the Magic item in the menu bar and choose "Check for updates". *You see:* the item reads
-   "Check for updates (checking)", then "(up to date)", or "(downloading)" if there is a new version.
-2. When the download is done, a "Restart to update" item appears in the menu. Choose it. *You see:* Magic
-   quits and opens as the new version.
+1. Click the Magic item in the menu bar (a notch can hide it) or open the Magic menu next to the Apple menu.
+   *You see:* the first line "Magic 0.2.1", your version.
+2. Choose "Check for Updates…". The launcher window has the same button in its footer. *You see:* the status
+   "Checking for updates…", then a notification with the result: "Magic 0.2.1 is up to date", or
+   "Downloading Magic 0.2.2…".
+3. When the download is done, a notification says "Magic 0.2.2 is ready: choose Restart to Update in the
+   Magic menu". *You see:* the menu now shows "Restart to Update to 0.2.2…". Choose it.
+4. *You see:* a dialog saying "Magic will quit and reopen as 0.2.2. Your apps and their data stay; open app
+   windows close." Choose "Restart now" to update, or "Later" to keep working.
+
+## What each status means
+
+- "Checking for updates…": Magic is asking GitHub Releases. Nothing to click.
+- "Up to date · checked 14:02": you run the latest version; the time is when the check finished.
+- "Downloading Magic 0.2.2…": a new version is being fetched. Nothing to click.
+- "Magic 0.2.2 is ready": downloaded and waiting for you to restart.
+- "Update check failed · Try again": the check or download did not finish (usually no network). Choose
+  "Check for Updates…" again.
+
+Automatic checks are silent unless an update is ready; only a check you start tells you it found nothing.
 
 ## Limits
 
 - Only published releases are offered: there is no canary or nightly channel (open question Q9).
-- If a check fails, the menu shows "(failed)"; try again later.
+- Restarting closes your app windows; reopen them from the launcher. Your apps and their data are kept.
 - Checking and downloading needs a network connection.

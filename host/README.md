@@ -5,7 +5,8 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
 - `core-client.ts`: spawns the core, speaks the host↔core line protocol, restarts the core once, shuts it down.
 - `frame-tracker.ts`: debounces window moves into one `window.frame` request per burst.
 - `placement.ts`: saved frame if visible on a screen, else app.json size centered and cascaded.
-- `menu.ts`: the menu bar menu from the app list.
+- `update-state.ts`: the updater as the user sees it (phases, the lines every surface shows, notifications).
+- `menu.ts`: the menu bar menu and the application menu, from the app list and the update state.
 - `onboarding/`: the "Connect an agent" window (first launch and tray): installs the `.mcpb` into Claude Desktop,
   copies the `claude mcp add` line (built by `cli/install.ts`). `bun run bundle` also bundles `cli/magic.ts` into
   the app's resources as `cli/magic.js`, next to the core.

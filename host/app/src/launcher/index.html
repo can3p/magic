@@ -12,6 +12,9 @@
       .desc { color: #666; font-size: 13px; }
       .state { color: #2a7; font-size: 12px; }
       button { font: inherit; padding: 4px 12px; }
+      footer { margin-top: 20px; padding-top: 12px; border-top: 1px solid #ddd; color: #666; font-size: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      #version { font-weight: 600; }
+      #status { flex: 1; }
       #empty { color: #666; }
       @media (prefers-color-scheme: dark) { body { color: #eee; background: #222; } .app { border-color: #444; } .desc { color: #aaa; } }
     </style>
@@ -20,6 +23,11 @@
     <h1>Magic</h1>
     <div id="apps"></div>
     <p id="empty" hidden>No apps yet. Ask your agent to build one.</p>
+    <footer id="footer">
+      <div id="version"></div>
+      <div id="status"></div>
+      <button id="update" hidden></button>
+    </footer>
     <script>
       const base = location.pathname.replace(/\/$/, "");
       const post = (path) => fetch(base + path, { method: "POST" });
@@ -63,8 +71,24 @@
           render(await (await fetch(base + "/apps")).json());
         } catch {}
       }
+      const updateBtn = document.getElementById("update");
+      let action;
+      updateBtn.onclick = () => action && post("/update/" + action);
+      async function refreshUpdate() {
+        try {
+          const v = await (await fetch(base + "/update")).json();
+          document.getElementById("version").textContent = v.versionLine;
+          document.getElementById("status").textContent = v.status ?? "";
+          action = v.action?.id;
+          updateBtn.hidden = !v.action;
+          updateBtn.textContent = v.action?.buttonLabel ?? "";
+          updateBtn.title = v.explanation ?? "";
+        } catch {}
+      }
       refresh();
+      refreshUpdate();
       setInterval(refresh, 1000);
+      setInterval(refreshUpdate, 1000);
     </script>
   </body>
 </html>
