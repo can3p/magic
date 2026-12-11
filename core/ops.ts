@@ -10,7 +10,6 @@ import {
   type AppSummary,
   type AuditEntry,
   appDataDir,
-  appOrigin,
   CHECKS_FILE,
   type ChangeResult,
   CONFIRM_TIMEOUT_MS,
@@ -48,7 +47,7 @@ import { DRIVERS } from "./drivers/index.ts";
 import { GrantStore } from "./grants.ts";
 import { type DataMessage, Hub, type RuntimeNote, type Sock } from "./hub.ts";
 import { loadRegistry, saveRegistry } from "./registry.ts";
-import { type AppServer, startAppServer } from "./serve.ts";
+import { type AppServer, startAppServer, windowUrl } from "./serve.ts";
 import { AppStore, asText, type DatasetCheck, type Staged, shortRev } from "./store.ts";
 import { openUserData as realOpenUserData, type UserData } from "./userdata.ts";
 
@@ -196,7 +195,7 @@ export function createOps(deps: OpsDeps): Core {
       title: json.title,
       ...(json.description !== undefined && { description: json.description }),
       port: reg.port,
-      url: `${appOrigin(reg.port)}/`,
+      url: windowUrl(reg.port),
       window: {
         width: w.width ?? DEFAULT_WINDOW.width,
         height: w.height ?? DEFAULT_WINDOW.height,

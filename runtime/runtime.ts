@@ -10,6 +10,7 @@ import {
   type GrantStatus,
   type LogLevel,
   type PageError,
+  RUNTIME_KEY_PARAM,
   RUNTIME_WS_PATH,
   type RuntimeGlobal,
   type RuntimeToCore,
@@ -283,6 +284,38 @@ export type Env = {
   shadowReadyMs?: number;
 };
 
+export const KEY_PARAM = RUNTIME_KEY_PARAM;
+const KEY_STORE = "magic:key";
+
+/**
+ * The runtime key the core put in the window URL's fragment: kept in sessionStorage (it survives reloads
+ * and `/?v=` navigations, which drop the fragment) and taken off the address. Undefined without one.
+ */
+function takeKey(win: Window): string | undefined {
+  const hash = new URLSearchParams(win.location.hash.slice(1));
+  const fresh = hash.get(KEY_PARAM);
+  if (fresh) {
+    hash.delete(KEY_PARAM);
+    const rest = hash.toString();
+    win.history.replaceState(
+      win.history.state,
+      "",
+      `${win.location.pathname}${win.location.search}${rest ? `#${rest}` : ""}`,
+    );
+    try {
+      win.sessionStorage.setItem(KEY_STORE, fresh);
+    } catch {
+      // storage refused: this load still connects
+    }
+    return fresh;
+  }
+  try {
+    return win.sessionStorage.getItem(KEY_STORE) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const sleepWith = (st: Env["setTimeout"]) => (ms: number) => new Promise<void>((r) => void st(r, ms));
 
 /** Wires everything to `env.win`. Returns the connection (for tests). */
@@ -321,8 +354,9 @@ export function install(env: Env): Connection {
     };
   } else {
     const proto = win.location.protocol === "https:" ? "wss" : "ws";
+    const key = takeKey(win);
     conn = connect({
-      url: `${proto}://${win.location.host}${RUNTIME_WS_PATH}`,
+      url: `${proto}://${win.location.host}${RUNTIME_WS_PATH}${key ? `?${KEY_PARAM}=${encodeURIComponent(key)}` : ""}`,
       ...(rev ? { rev } : {}),
       WebSocket: env.WebSocket,
       setTimeout: env.setTimeout,

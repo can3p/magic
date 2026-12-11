@@ -7,20 +7,13 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import git from "isomorphic-git";
-import {
-  appOrigin,
-  type CoreEvent,
-  type GrantItem,
-  type Json,
-  PORT_RANGE,
-  RUNTIME_WS_PATH,
-  TOOLS,
-} from "./contracts.ts";
+import { appOrigin, type CoreEvent, type GrantItem, type Json, PORT_RANGE, TOOLS } from "./contracts.ts";
 import { type Driver, DriverError, method } from "./drivers/driver.ts";
 import { driver as realNet, setResolver } from "./drivers/net/index.ts";
 import { GrantStore } from "./grants.ts";
 import { startBridge } from "./mcp/index.ts";
 import { type Core, createOps, dataRequests, tableNameFor } from "./ops.ts";
+import { runtimeWsUrl } from "./serve.ts";
 
 type Msg = Record<string, unknown>;
 
@@ -199,7 +192,7 @@ class Page {
   private id = 1;
   opened: Promise<void>;
   constructor(port: number) {
-    this.ws = new WebSocket(`ws://127.0.0.1:${port}${RUNTIME_WS_PATH}`, {
+    this.ws = new WebSocket(runtimeWsUrl(port), {
       headers: { Origin: appOrigin(port) },
     } as never);
     this.opened = new Promise((resolve) => {

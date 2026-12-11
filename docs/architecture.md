@@ -53,8 +53,10 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
   extensionless imports resolved), `/lib/` (the built SDK, Preact, signals and runtime, from
   `MAGIC_LIB_DIR`, built by `sdk/build.ts` with one shared Preact) and `/__magic/ws`. App paths can't
   escape the app, start with a dot or use the reserved `lib/` and `__magic/` prefixes. Ports are bound
-  to 127.0.0.1 only; the WebSocket refuses any `Origin` but the app's own, so one app can't drive another's
-  runtime.
+  to 127.0.0.1 only and answer only their own `Host`; the WebSocket refuses any `Origin` but the app's own
+  and needs the app's runtime key (an HMAC of a per-run secret and the port), which reaches the page only
+  in the window URL's fragment: the runtime moves it to `sessionStorage` and the socket URL. So neither
+  another app nor another local process (another user, a sandboxed app) can drive an app's runtime.
 - **Runtime ↔ core.** The runtime (injected first by `index.html`) opens `/__magic/ws`, says `hello`,
   forwards console output and errors (load, window, promise, render), says `ready` once the first render
   settles, and answers `snapshot` requests with accessibility text (`a11y-text-v1`, at most 4000 chars).
@@ -74,8 +76,8 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
 - **Isolation.** Every response from an app's port carries the CSP from `cspFor(port)`: scripts, styles
   and frames only from the app's own origin, connections only to it and its WebSocket, images also from
   `data:` and `blob:`. It confines reach, not code (`unsafe-eval` stays, for `app_eval`), so the page can
-  reach other hosts and other apps' ports only through the broker. Local processes can still reach the
-  ports; they run as the user and gain nothing an app has.
+  reach other hosts and other apps' ports only through the broker. Service worker scripts are refused
+  (403), so no worker can answer the page's requests without the CSP.
 
 ## The live loop
 

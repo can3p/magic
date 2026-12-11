@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appOrigin, cspFor, RUNTIME_WS_PATH } from "./contracts.ts";
 import { Hub } from "./hub.ts";
-import { type AppServer, startAppServer } from "./serve.ts";
+import { type AppServer, KEY_PARAM, runtimeKey, runtimeWsUrl, startAppServer, windowUrl } from "./serve.ts";
 
 let root: string;
 let server: AppServer;
@@ -19,6 +19,7 @@ beforeAll(async () => {
   await mkdir(libDir, { recursive: true });
   await Bun.write(join(appDir, "main.tsx"), "export const x: number = 1;\n");
   await Bun.write(join(appDir, "broken.ts"), "export const = ;\n");
+  await Bun.write(join(appDir, "sw.js"), "self.onfetch = (e) => e.respondWith(new Response('no csp'));\n");
   await Bun.write(join(libDir, "preact.js"), "export const marker = 1;\n");
   server = startAppServer(
     {
@@ -93,6 +94,9 @@ function raw(host: string, path: string, headers: Record<string, string> = {}): 
   });
 }
 
+/** The runtime WebSocket path with this server's key. */
+const WS_KEYED = () => `${RUNTIME_WS_PATH}?${KEY_PARAM}=${runtimeKey(server.port)}`;
+
 const get = (path: string, headers: Record<string, string> = {}, method = "GET") =>
   fetch(base + path, { method, headers });
 
@@ -104,7 +108,7 @@ describe("Content-Security-Policy", () => {
     ["a 404", "/missing.js", 404],
     ["a transpile 500", "/broken.ts", 500],
     ["a 405", "/", 405, {}, "POST"],
-    ["a 426 (WebSocket path without upgrade)", RUNTIME_WS_PATH, 426, { Origin: "" }],
+    ["a 426 (WebSocket path without upgrade)", "WS_KEYED", 426, { Origin: "" }],
     ["the 403 for a bad WebSocket Origin", RUNTIME_WS_PATH, 403, { Origin: "http://evil.test" }],
     ["a 403 for a cross-site request", "/main.tsx", 403, { "Sec-Fetch-Site": "cross-site" }],
   ];
@@ -112,7 +116,7 @@ describe("Content-Security-Policy", () => {
     test(`${what} carries the exact CSP`, async () => {
       const h = { ...headers };
       if (h.Origin === "") h.Origin = base;
-      const res = await get(path, h, method);
+      const res = await get(path === "WS_KEYED" ? WS_KEYED() : path, h, method);
       expect(res.status).toBe(status);
       expect(res.headers.get("content-security-policy")).toBe(cspFor(server.port));
     });
@@ -148,7 +152,7 @@ describe("requests from elsewhere", () => {
   test("Host 127.0.0.1:<port> and localhost:<port> are served, for a file and the WebSocket", async () => {
     for (const host of [`127.0.0.1:${server.port}`, `localhost:${server.port}`]) {
       expect((await raw(host, "/main.tsx")).status).toBe(200);
-      expect((await raw(host, RUNTIME_WS_PATH, { ...UPGRADE, Origin: base })).status).toBe(101);
+      expect((await raw(host, WS_KEYED(), { ...UPGRADE, Origin: base })).status).toBe(101);
     }
   });
 
@@ -160,12 +164,12 @@ describe("requests from elsewhere", () => {
       expect(file.body).toBe("forbidden host");
       // Same-origin GET from the rebinding page: no Origin at all.
       expect((await raw(host, "/main.tsx")).status).toBe(403);
-      expect((await raw(host, RUNTIME_WS_PATH, { ...UPGRADE, Origin: base })).status).toBe(403);
+      expect((await raw(host, WS_KEYED(), { ...UPGRADE, Origin: base })).status).toBe(403);
     }
   });
 
   test("a WebSocket upgrade with no Origin is refused", async () => {
-    expect((await raw(`127.0.0.1:${server.port}`, RUNTIME_WS_PATH, UPGRADE)).status).toBe(403);
+    expect((await raw(`127.0.0.1:${server.port}`, WS_KEYED(), UPGRADE)).status).toBe(403);
   });
 
   test("Sec-Fetch-Site same-site (another port on 127.0.0.1) is refused", async () => {
@@ -189,7 +193,7 @@ describe("requests from elsewhere", () => {
   test("the WebSocket opens from the app's origin and not from a same-site page", async () => {
     const open = (headers: Record<string, string>) =>
       new Promise<boolean>((resolve) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${server.port}${RUNTIME_WS_PATH}`, { headers } as never);
+        const ws = new WebSocket(runtimeWsUrl(server.port), { headers } as never);
         ws.onopen = () => {
           ws.close();
           resolve(true);
@@ -198,5 +202,59 @@ describe("requests from elsewhere", () => {
       });
     expect(await open({ Origin: base, "Sec-Fetch-Site": "same-origin" })).toBe(true);
     expect(await open({ Origin: base, "Sec-Fetch-Site": "same-site" })).toBe(false);
+  });
+});
+
+describe("service workers", () => {
+  // A service worker could answer the page's navigations with responses lacking the CSP.
+  for (const [what, headers] of [
+    ["Service-Worker: script", { "Service-Worker": "script" }],
+    ["Sec-Fetch-Dest: serviceworker", { "Sec-Fetch-Dest": "serviceworker" }],
+  ] as const) {
+    test(`a script fetched with ${what} is refused, with the CSP`, async () => {
+      for (const path of ["/sw.js", "/lib/preact.js", "/"]) {
+        const res = await get(path, { ...headers, "Sec-Fetch-Site": "same-origin" });
+        expect(res.status).toBe(403);
+        expect(await res.text()).toBe("no service workers");
+        expect(res.headers.get("content-security-policy")).toBe(cspFor(server.port));
+      }
+    });
+  }
+
+  test("dedicated and shared worker scripts are still served", async () => {
+    for (const dest of ["worker", "sharedworker", "script"])
+      expect((await get("/sw.js", { "Sec-Fetch-Dest": dest })).status).toBe(200);
+  });
+});
+
+describe("the runtime key", () => {
+  const host = () => `127.0.0.1:${server.port}`;
+  const upgrade = (path: string) => raw(host(), path, { ...UPGRADE, Origin: base });
+
+  test("an upgrade with the right Origin and Host but no key, or a wrong one, is refused", async () => {
+    const key = runtimeKey(server.port);
+    const wrong = (key[0] === "0" ? "1" : "0") + key.slice(1);
+    for (const path of [
+      RUNTIME_WS_PATH,
+      `${RUNTIME_WS_PATH}?${KEY_PARAM}=`,
+      `${RUNTIME_WS_PATH}?${KEY_PARAM}=${wrong}`,
+      `${RUNTIME_WS_PATH}?${KEY_PARAM}=${key.slice(0, -1)}`,
+      `${RUNTIME_WS_PATH}?${KEY_PARAM}=${runtimeKey(server.port + 1)}`,
+    ]) {
+      const res = await upgrade(path);
+      expect(res.status).toBe(403);
+      expect(res.body).toBe("forbidden");
+    }
+    expect((await upgrade(WS_KEYED())).status).toBe(101);
+  });
+
+  test("the window URL carries the key only in its fragment, and no page serves it", async () => {
+    const url = new URL(windowUrl(server.port));
+    expect(url.origin).toBe(base);
+    expect(url.pathname + url.search).toBe("/");
+    expect(new URLSearchParams(url.hash.slice(1)).get(KEY_PARAM)).toBe(runtimeKey(server.port));
+    expect(runtimeKey(server.port)).toMatch(/^[0-9a-f]{64}$/);
+    expect(runtimeKey(server.port)).not.toBe(runtimeKey(server.port + 1));
+    expect(await (await get("/")).text()).not.toContain(runtimeKey(server.port));
   });
 });

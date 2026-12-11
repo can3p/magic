@@ -403,7 +403,7 @@ function openAppWindow(app: AppSummary) {
     created: frame,
     actual: created,
     chrome,
-    url: app.url,
+    url: app.url.split("#")[0], // the fragment carries the runtime key: never in the notes log
   };
   note(`window:${app.name}`, info);
   setTimeout(() => {

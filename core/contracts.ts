@@ -361,6 +361,8 @@ export const LIB_PREFIX = "/lib/";
 export const RUNTIME_PREFIX = "/__magic/";
 /** WebSocket for {@link RuntimeToCore}/{@link CoreToRuntime}. Accepted only with `Origin: appOrigin(port)`. */
 export const RUNTIME_WS_PATH = "/__magic/ws";
+/** The runtime key: in the window URL's fragment (`#magic-key=`), then on the WebSocket URL (`?magic-key=`). */
+export const RUNTIME_KEY_PARAM = "magic-key";
 
 /**
  * Files in the lib dir ({@link ENV.libDir}), built by `sdk/build.ts` with shared chunks so there is one
@@ -436,7 +438,7 @@ export type AppSummary = {
   title: string;
   description?: string;
   port: number;
-  /** `appOrigin(port) + "/"` */
+  /** `windowUrl(port)`: the app's page with `#magic-key=<runtime key>` (the host opens it; never log it) */
   url: string;
   /** Initial size from app.json; `frame`, when set, wins. */
   window: { width: number; height: number; minWidth?: number; minHeight?: number };

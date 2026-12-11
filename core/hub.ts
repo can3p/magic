@@ -38,7 +38,7 @@ const MAX_TEXT = 4000;
 
 export class Hub {
   private apps = new Map<string, AppState>();
-  private pending = new Map<number, (text: string) => void>();
+  private pending = new Map<number, { name: string; sock: Sock; done: (text: string) => void }>();
   private requests = new Map<number, { name: string; sock: Sock; done: (r: Reply<Replying>) => void }>();
   private nextId = 1;
   /** Called when an app gains its first or loses its last connection. */
@@ -150,10 +150,10 @@ export class Hub {
         if (sock) this.onCap(name, sock, m);
         break;
       case "snapshot": {
-        const done = this.pending.get(m.id);
-        if (done) {
+        const p = this.pending.get(m.id);
+        if (p && p.name === name && (sock === undefined || p.sock === sock)) {
           this.pending.delete(m.id);
-          done(String(m.text));
+          p.done(String(m.text));
         }
         break;
       }
@@ -223,7 +223,7 @@ export class Hub {
     this.apps.delete(name);
   }
 
-  /** Ask the app's newest runtime for a snapshot; undefined when none answers in time. */
+  /** Ask the app's newest runtime for a snapshot (only its reply counts); undefined when none answers in time. */
   snapshot(name: string): Promise<string | undefined> {
     const socks = [...(this.apps.get(name)?.socks ?? [])];
     const sock = socks[socks.length - 1];
@@ -234,9 +234,13 @@ export class Hub {
         this.pending.delete(id);
         resolve(undefined);
       }, this.snapshotTimeoutMs);
-      this.pending.set(id, (text) => {
-        clearTimeout(timer);
-        resolve(text);
+      this.pending.set(id, {
+        name,
+        sock,
+        done: (text) => {
+          clearTimeout(timer);
+          resolve(text);
+        },
       });
       sock.send(JSON.stringify({ t: "snapshot", id } satisfies CoreToRuntime));
     });

@@ -2,7 +2,9 @@
 // (TS/TSX/JSX transpiled per request), /lib/ and the runtime WebSocket. Never imports or runs app code.
 // Every response carries cspFor(port); requests from another origin or site (another app's port is the
 // same site), or naming a Host other than 127.0.0.1 or localhost at this port (DNS rebinding), are refused,
-// so no other page can read the app's files.
+// so no other page can read the app's files. Service worker scripts are never served, and the WebSocket
+// also needs the app's runtime key (see KEY_PARAM).
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
@@ -13,6 +15,7 @@ import {
   isAppPath,
   LIB_PREFIX,
   RESOLVE_EXTENSIONS,
+  RUNTIME_KEY_PARAM,
   RUNTIME_WS_PATH,
   VERSION_PARAM,
 } from "./contracts.ts";
@@ -140,6 +143,40 @@ function ownHost(req: Request, port: number): boolean {
   return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 }
 
+/**
+ * The runtime key: the secret a runtime's WebSocket upgrade must carry, since any local process can forge
+ * an Origin. One per app port and per core run, never served: it reaches the window only in the fragment
+ * of {@link windowUrl}, which the core hands the host; the runtime keeps it in sessionStorage, strips it
+ * from the address and sends it as `?magic-key=` on the WebSocket URL.
+ */
+export const KEY_PARAM = RUNTIME_KEY_PARAM;
+const RUN_SECRET = randomBytes(32);
+export const runtimeKey = (port: number): string =>
+  createHmac("sha256", RUN_SECRET).update(String(port)).digest("hex");
+/** The address an app window opens: the app's page with the runtime key in the fragment. */
+export const windowUrl = (port: number): string => `${appOrigin(port)}/#${KEY_PARAM}=${runtimeKey(port)}`;
+/** The runtime WebSocket URL with the key, for clients other than the runtime (tests). */
+export const runtimeWsUrl = (port: number): string =>
+  `ws://127.0.0.1:${port}${RUNTIME_WS_PATH}?${KEY_PARAM}=${runtimeKey(port)}`;
+
+/** Does `url` carry the runtime key of `port`? Compared in constant time. */
+function keyed(url: URL, port: number): boolean {
+  const given = Buffer.from(url.searchParams.get(KEY_PARAM) ?? "");
+  const want = Buffer.from(runtimeKey(port));
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
+/**
+ * Is `req` the fetch of a service worker script (or one of its imports)? A service worker could answer
+ * the page's navigations with responses that lack the CSP, and would outlive any fix to the app's code,
+ * so none is ever served. Dedicated and shared workers stay: what they load carries the CSP.
+ */
+function serviceWorker(req: Request): boolean {
+  return (
+    req.headers.get("service-worker") === "script" || req.headers.get("sec-fetch-dest") === "serviceworker"
+  );
+}
+
 /** Start the app's server on `port`; throws if the port is taken. */
 export function startAppServer(opts: AppServerOptions, port: number): AppServer {
   const { name, appDir, libDir, hub, readAppJson } = opts;
@@ -167,10 +204,12 @@ export function startAppServer(opts: AppServerOptions, port: number): AppServer 
     const port = srv.port as number;
     if (!ownHost(req, port)) return new Response("forbidden host", { status: 403 });
     if (foreign(req, port)) return new Response("forbidden origin", { status: 403 });
+    if (serviceWorker(req)) return new Response("no service workers", { status: 403 });
     const url = new URL(req.url);
     if (url.pathname === RUNTIME_WS_PATH) {
       if (req.headers.get("origin") !== appOrigin(port))
         return new Response("forbidden origin", { status: 403 });
+      if (!keyed(url, port)) return new Response("forbidden", { status: 403 });
       if (srv.upgrade(req, { data: { name } })) return undefined;
       return new Response("expected a WebSocket", { status: 426 });
     }
