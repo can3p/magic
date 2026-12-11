@@ -515,7 +515,7 @@ export type CoreEvent =
   /** The app is gone: remove its stub and hotkey, clear its partition's storage where possible. */
   | { event: "app.deleted"; name: string; id: string }
   /**
-   * Show the grant sheet over the app's window (open it if needed): one row per item, Allow / Deny,
+   * Show the grant sheet over the app's window (centered on screen if the app has no window): one row per item, Allow / Deny,
    * Touch ID before allowing a sensitive one. Answered with `grant.answer` (same id). A newer request
    * for the same app replaces an unanswered one.
    */
