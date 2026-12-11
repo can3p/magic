@@ -480,7 +480,7 @@ export type HostMethods = {
   /** Every app with requested items, for the Apps × Grants window. */
   "grants.list": { params: Record<string, never>; result: AppGrants[] };
   /**
-   * Change one item from the Apps × Grants window: `allowed` (sensitive items need `touchId: true`),
+   * Change one item from the Apps × Grants window: `allowed` (every item needs `touchId: true` here),
    * `denied` (a revoke: ends its streams at once) or `pending` (forget the decision).
    */
   "grant.set": { params: GrantRef & { app: string; state: GrantState; touchId?: boolean }; result: null };

@@ -538,13 +538,16 @@ describe("who decides", () => {
     expect(() => h.core.answerGrant({ id: 1, decisions: "all" })).toThrow();
   });
 
-  test("grant.set: allow (sensitive needs touchId), deny, forget; malformed or unknown is an error", async () => {
+  test("grant.set: allow (every item needs touchId), deny, forget; malformed or unknown is an error", async () => {
     const h = await setup();
     await h.create("app", { files: [{ path: "/a" }], net: ["a.test"] });
     const set = (p: Msg) => h.core.setGrant(p);
     await expect(
       set({ app: "app", driver: "files", item: "read+watch:/a", state: "allowed" }),
     ).rejects.toThrow("Touch ID");
+    await expect(set({ app: "app", driver: "net", item: "a.test", state: "allowed" })).rejects.toThrow(
+      "Touch ID",
+    );
     await expect(set({ app: "app", driver: "net", item: "a.test", state: "yes" })).rejects.toThrow();
     await expect(set({ app: "app", driver: "net", item: "z.test", state: "allowed" })).rejects.toThrow();
     await expect(set({ app: "nope", driver: "net", item: "a.test", state: "allowed" })).rejects.toThrow();

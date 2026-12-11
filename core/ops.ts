@@ -968,8 +968,9 @@ export function createOps(deps: OpsDeps): Core {
         (s) => grantKey(s) === grantKey({ driver: driver as GrantItem["driver"], item }),
       );
       if (!g) throw new Error(`${app} does not request ${driver}:${item}`);
-      if (state === "allowed" && g.sensitive && touchId !== true)
-        throw new Error(`allowing ${driver}:${item} needs Touch ID (touchId: true)`);
+      // Every allow from the Apps × Grants window needs Touch ID, sensitive or not (docs/architecture.md).
+      if (state === "allowed" && touchId !== true)
+        throw new Error(`allowing ${driver}:${item} here needs Touch ID (touchId: true)`);
       const reg = registry.apps[app] as Registry["apps"][string];
       grants().set(reg.id, g, state as GrantState, state === "allowed" && touchId === true);
       await grantsChanged(app);
