@@ -10,11 +10,14 @@ the footer of the launcher window, and About Magic in the Magic menu next to the
 
 1. Click the Magic item in the menu bar (a notch can hide it) or open the Magic menu next to the Apple menu.
    *You see:* the first line "Magic 0.2.1", your version.
-2. Choose "Check for Updates…". The launcher window has the same button in its footer. *You see:* the status
-   "Checking for updates…", then a notification with the result: "Magic 0.2.1 is up to date", or
-   "Downloading Magic 0.2.2…".
+2. Choose "Check for Updates…". The launcher window has a "Check for updates" button in its footer. While a
+   check or download runs, the item is disabled in the Magic menu next to the Apple menu and absent from the
+   menu bar menu, and the footer button is hidden. *You see:* the status "Checking for updates…", then a
+   notification with the result: "Magic 0.2.1 is up to date", "Downloading Magic 0.2.2…", or, if the check
+   failed, "Update check failed. Try again from the Magic menu."
+
 3. When the download is done, a notification says "Magic 0.2.2 is ready: choose Restart to Update in the
-   Magic menu". *You see:* the menu now shows "Restart to Update to 0.2.2…". Choose it.
+   Magic menu". *You see:* the menu now shows "Restart to Update to 0.2.2…". Choose it (the launcher footer button then reads "Restart to Update to 0.2.2").
 4. *You see:* a dialog saying "Magic will quit and reopen as 0.2.2. Your apps and their data stay; open app
    windows close." Choose "Restart now" to update, or "Later" to keep working.
 
