@@ -53,3 +53,10 @@ Each has a recommendation, so the owner can reply "as recommended".
   Drive/Dropbox, no infrastructure but slow). *Recommended:* one open-source, end-to-end-encrypted relay
   you can self-host, with a default instance; LAN discovery for games in the same room; a cloud folder
   for syncing your own devices. Decide before M9.
+- **Q20. Where app SQL runs.** Apps read bundled datasets and their user data with SQL (Q17). It can run
+  in the core (`bun:sqlite`, one read-only connection per app) or in the page (SQLite compiled to
+  WebAssembly, fed the datasets and a mirror of the collections). In the core it is faster and holds less
+  memory, but app-supplied SQL runs in the privileged process and has to be fenced (`ATTACH` can open any
+  file, and `bun:sqlite` has no authorizer). In the page it is sandboxed like the rest of the app, can't
+  block the core, and is what the static web export needs anyway (Q16), at the cost of about 1 MB of wasm
+  and a copy of the data per window. *Recommended:* in the page. Needed before M2.
