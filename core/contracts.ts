@@ -322,7 +322,7 @@ export type FileEvent = { path: string; kind: "change" | "delete" };
 export function cspFor(port: number): string {
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'",
+    `script-src 'self' '${IMPORT_MAP_HASH}' 'unsafe-eval' 'wasm-unsafe-eval'`,
     `connect-src 'self' ws://127.0.0.1:${port}`,
     "img-src 'self' data: blob:",
     "style-src 'self' 'unsafe-inline'",
@@ -379,19 +379,28 @@ export const LIB_FILES = {
   },
 } as const;
 
+/** The import map every app page carries inline: the one inline script the CSP allows, by hash. */
+export const IMPORT_MAP = JSON.stringify({
+  imports: Object.fromEntries(
+    Object.entries(LIB_FILES.imports).map(([spec, file]) => [spec, `${LIB_PREFIX}${file}`]),
+  ),
+});
+/**
+ * `sha256-<base64>` of {@link IMPORT_MAP}, written out so this file stays free of node APIs (the runtime
+ * and SDK bundle it). `contracts.test.ts` recomputes it: change both with LIB_FILES.
+ */
+export const IMPORT_MAP_HASH = "sha256-/fwCRXcJllB7zEAjjBLTj8NeMUhhfa114Q27AorN7F8=";
+
 /**
  * `GET /` on an app's port returns this page (the app has no index.html of its own). The runtime runs
  * before the entry module, so it can catch the entry's load errors.
  */
 export function indexHtml(app: AppJson, v?: string): string {
-  const imports = Object.fromEntries(
-    Object.entries(LIB_FILES.imports).map(([spec, file]) => [spec, `${LIB_PREFIX}${file}`]),
-  );
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>${esc(app.title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script type="importmap">${JSON.stringify({ imports })}</script>
+<script type="importmap">${IMPORT_MAP}</script>
 <script src="${LIB_PREFIX}${LIB_FILES.runtime}"></script>
 </head><body><script type="module" src="/${esc(app.entry ?? DEFAULT_ENTRY)}${v ? `?${VERSION_PARAM}=${encodeURIComponent(v)}` : ""}"></script></body></html>
 `;

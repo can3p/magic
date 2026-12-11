@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   cspFor,
   grantKey,
+  IMPORT_MAP,
+  IMPORT_MAP_HASH,
   indexHtml,
   isAppName,
   isAppPath,
@@ -66,6 +68,13 @@ describe("contracts", () => {
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("connect-src 'self' ws://127.0.0.1:41007;");
     expect(csp).not.toMatch(/https?:|\*/);
+  });
+
+  test("the CSP allows the inline import map by its hash", () => {
+    const h = new Bun.CryptoHasher("sha256").update(IMPORT_MAP).digest("base64");
+    expect(IMPORT_MAP_HASH).toBe(`sha256-${h}`);
+    expect(cspFor(41007)).toContain(`'${IMPORT_MAP_HASH}'`);
+    expect(indexHtml({ name: "a", title: "A" })).toContain(`<script type="importmap">${IMPORT_MAP}</script>`);
   });
 
   test("grant keys join driver and item", () => {
