@@ -199,7 +199,8 @@ export type Capabilities = {
 
 /**
  * The unit a user allows or denies. `item` is stable within its driver and is what grants are keyed by
- * (net: `host[:port]`; files: `<access>:<absolute path>`; notifications: `notifications`).
+ * (net: `host[:port]`; files: `<access>[+watch]:<absolute path>`, e.g.
+ * `read+watch:/Users/me/work/results.parquet`; notifications: `notifications`).
  */
 export type GrantItem = {
   driver: DriverKey;

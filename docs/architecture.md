@@ -165,7 +165,7 @@ The audit log is in `grants.db`, kept `AUDIT_KEEP_DAYS`, read by the host (`audi
 | Driver | Items | Methods | Refused whatever the grants |
 |---|---|---|---|
 | `net` | `host[:port]`; https for remote hosts, http only for loopback and `.local` | `fetch`, `open` (default browser) | Magic's app ports and link-local or metadata addresses, checked on the resolved address and on every redirect hop (at most 5, each granted). No cookies. |
-| `files` | `<access>:<path>`; a directory covers its subtree | `read`, `stat`, `list`, `watch` (stream), `write` (write access) | `/`, the home directory itself, `~/Library`, Magic's apps, data and trash dirs; anything whose `realpath` leaves the granted path, checked on every call |
+| `files` | `<access>[+watch]:<path>`; a directory covers its subtree; write access includes read | `read`, `stat`, `list`, `watch` (stream), `write` (write access) | `/`, the home directory itself, `~/Library`, Magic's apps, data and trash dirs; anything whose `realpath` leaves the granted path, checked on every call |
 | `notifications` | `notifications` | `notify` | over `NOTIFY_LIMITS` |
 
 A `files` request with `as` is a **linked source**: the SDK loads the file (CSV, JSON, SQLite, Parquet via
