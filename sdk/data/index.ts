@@ -85,12 +85,25 @@ export function collection<T extends object = Record<string, unknown>>(
   if (h.dsets.has(name)) throw new Error(`"${name}" is a dataset; a collection needs another name`);
   const c = col(h, name);
   const sig = `${opts.version ?? ""}|${opts.of ?? ""}|${opts.migrate ?? ""}`;
+  const overlay = (api: Collection<T>) => {
+    if (!opts.of) return;
+    const o = api as OverlayCollection<T>;
+    // The dataset is requested on every declaration: after a swap this reloads it if its version changed.
+    dataset(opts.of).catch(reportError);
+    o.orphans ??= computed(() => {
+      c.gen.value;
+      const of = c.opts.of;
+      const ids = of ? ds(h, of).ids.value : null;
+      return ids ? [...c.docs.value.keys()].filter((id) => !ids.has(id)) : [];
+    });
+  };
   if (c.api) {
     if (c.sig !== sig) {
       c.opts = opts;
       c.sig = sig;
       c.gen.value++;
     }
+    overlay(c.api as Collection<T>);
     return c.api as Collection<T>;
   }
   c.opts = opts;
@@ -130,15 +143,8 @@ export function collection<T extends object = Record<string, unknown>>(
       await write([{ op: "delete", collection: name, id }]);
     },
   };
-  if (opts.of) {
-    const d = ds(h, opts.of);
-    (api as OverlayCollection<T>).orphans = computed(() => {
-      const ids = d.ids.value;
-      return ids ? [...c.docs.value.keys()].filter((id) => !ids.has(id)) : [];
-    });
-    dataset(opts.of).catch(reportError);
-  }
   c.api = api;
+  overlay(api);
   return api;
 }
 

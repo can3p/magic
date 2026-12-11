@@ -48,12 +48,12 @@ await trips.put(id, doc); await trips.update(id, { name }); await trips.remove(i
 - Names: lowercase letters, digits and underscores, starting with a letter. Datasets and collections share
   one name space. Each collection is a SQL table `<name>(id TEXT PRIMARY KEY, doc TEXT)`; read it with
   `json_extract(doc, '$.field')`.
-- `of: "<dataset>"` loads that dataset and returns `orphans`: ids of documents whose row is no longer in it.
+- `of: "<dataset>"` loads that dataset (again on every declaration, so a swap picks up a new version) and returns `orphans`: ids of documents whose row is no longer in it. Declaring the collection again with other options (`version`, `migrate`, `of`) replaces them.
   Orphans are kept, never deleted.
 
 ## Datasets and SQL
 
-- `dataset(name): Promise<void>` loads `data/<name>/` as table `name`. Call it once at module level for each
+- `dataset(name): Promise<void>` loads `data/<name>/` as table `name`. Call it at module level for each
   dataset you query; `query` does not load datasets by itself.
 - `datasetReady(name): ReadonlySignal<boolean>`.
 - `query<Row>(sql, params?)`: `ReadonlySignal<Row[]>` for one `SELECT` or `WITH`. Params are an array (`?`) or

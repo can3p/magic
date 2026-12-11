@@ -307,6 +307,28 @@ describe("dataset overlays", () => {
     expect(marks.all.value.map((m) => m.id)).toEqual(["p1", "p2"]);
   });
 
+  test("re-declaring a collection after a swap reloads its dataset and takes new options", async () => {
+    const marks = collection<{ star: boolean }>("marks", { of: "places" });
+    await until(() => ok(marks.orphans.value !== undefined && datasetReady("places").value));
+    await marks.put("p2", { star: true });
+    expect(marks.orphans.value).toEqual([]);
+
+    // A swap re-runs the app's modules: the data changed, and the new code has a new migrate.
+    places = { version: 2, rows: PLACES_V2 };
+    const again = collection<{ star: boolean }>("marks", {
+      of: "places",
+      version: 1,
+      migrate: (d) => ({ ...d, star: "m" }),
+    });
+    expect(again).toBe(marks);
+    await until(() => ok(marks.orphans.value.length));
+    expect(marks.orphans.value).toEqual(["p2"]);
+    const rows = query<{ n: number }>("select count(*) as n from places");
+    await until(() => ok(rows.value.length));
+    expect(rows.value[0]?.n).toBe(2);
+    expect(marks.get("p2") as unknown).toEqual({ id: "p2", star: "m" });
+  });
+
   test("calling dataset again with the same version does not reload the file", async () => {
     await dataset("places");
     await dataset("places");
