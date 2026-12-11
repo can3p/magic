@@ -1,5 +1,5 @@
 // Every GitHub workflow must parse: GitHub reports a file it can't parse only as a failed run, after the
-// push or release that should have started it (twice in M1: an unquoted ": " inside a step's name or run).
+// push or release that should have started it (it happened twice: an unquoted ": " inside a step's name or run line).
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
