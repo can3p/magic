@@ -1,0 +1,112 @@
+# A test build of a pull request's Magic for macOS, so its owner can try the change on a Mac without publishing
+# a release. The steps are release.yml's (same Hutch install, same build, same Magic.dmg), minus the cask, the
+# release upload and the release notes. Two things differ:
+# - the version is 0.0.0-pr<PR>.<run> (0.0.0-dev.<run> for a manual run), so it is never a release version;
+# - MAGIC_FEED is https://pr-build.invalid. The name is reserved (.invalid never resolves), so the build's updater
+#   finds no feed and no update: it never replaces itself with a release. Release builds keep their GitHub
+#   Releases feed, so they never see a PR build either.
+# The dmg is only this run's Actions artifact: nothing is attached to a release.
+name: PR build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - "host/**"
+      - "core/**"
+      - "runtime/**"
+      - "sdk/**"
+      - "cli/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/pr-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# macOS minutes are scarce: a newer push to a PR cancels that PR's older build. Manual runs each get a group of
+# their own, so one never cancels another.
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    name: PR build
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      EVENT: ${{ github.event_name }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            VERSION="0.0.0-pr$PR_NUMBER.$GITHUB_RUN_NUMBER"
+          else
+            VERSION="0.0.0-dev.$GITHUB_RUN_NUMBER"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUN_VERSION=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install Hutch
+        run: |
+          installer="$RUNNER_TEMP/install-hutch.sh"
+          curl --proto '=https' --tlsv1.2 -fsSL https://hutch.blackboard.sh/hutch/install.sh -o "$installer"
+          sh "$installer" --channel production --no-modify-path
+          echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+      - run: bun install
+      - name: Build the stable channel (ad-hoc signed, as in release.yml)
+        working-directory: host/app
+        env:
+          MAGIC_FEED: https://pr-build.invalid
+        run: |
+          bun run bundle
+          MAGIC_VERSION="$VERSION" hutch electrobun build --env=stable
+          ls -la artifacts
+          app=$(find build -maxdepth 4 -name '*.app' -type d | head -1)
+          test -n "$app" || { echo "::error::no .app was built"; exit 1; }
+          echo "APP=$PWD/$app" >> "$GITHUB_ENV"
+      - name: Magic.dmg
+        run: |
+          # Same dmg as release.yml: the build is ad-hoc signed and the dmg holds it unchanged.
+          stage="$RUNNER_TEMP/dmg"
+          rm -rf "$stage" && mkdir -p "$stage"
+          ditto "$APP" "$stage/Magic.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname Magic -srcfolder "$stage" -ov -format UDZO "$RUNNER_TEMP/Magic.dmg"
+          mkdir -p "$RUNNER_TEMP/artifact"
+          cp "$RUNNER_TEMP/Magic.dmg" "$RUNNER_TEMP/artifact/Magic-$VERSION.dmg"
+          SHA=$(shasum -a 256 "$RUNNER_TEMP/Magic.dmg" | cut -d' ' -f1)
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+      - name: Upload the dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: Magic-${{ env.VERSION }}.dmg
+          path: ${{ runner.temp }}/artifact/Magic-${{ env.VERSION }}.dmg
+          if-no-files-found: error
+          retention-days: 7
+      - name: Job summary
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "### PR build $VERSION"
+            echo
+            echo "Download: open $RUN_URL, then Artifacts, then Magic-$VERSION.dmg (kept 7 days). You need GitHub access to this repository."
+            echo
+            echo "sha256 of Magic.dmg: \`$SHA\`"
+            echo
+            echo "Unzip the download, open Magic.dmg and drag Magic to Applications. Then run once in Terminal:"
+            echo
+            echo '```sh'
+            echo 'xattr -dr com.apple.quarantine /Applications/Magic.app'
+            echo '```'
+            echo
+            echo "This build does not update itself. To go back, install the latest release."
+          } >> "$GITHUB_STEP_SUMMARY"

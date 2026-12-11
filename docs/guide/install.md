@@ -24,6 +24,22 @@ the menu bar and keeps your apps on disk in a folder you own.
 With Homebrew (once the tap is published): `brew install --cask can3p/magic/magic`, then run the same `xattr`
 command: a brew-installed copy is equally ad-hoc signed and quarantined.
 
+## Try a pull request's build
+
+Every pull request to main builds its own Magic on a Mac runner, so you can try a change before it is released.
+The test build replaces the installed Magic, with the same apps and data, and it never updates itself.
+
+1. Open the pull request on GitHub and choose Checks, then PR build, then Summary. Under Artifacts, download
+   `Magic-<version>.dmg` (you need GitHub access to the repository). *You see:* a zip, and inside it the disk
+   image named after the version, for example `Magic-0.0.0-pr12.5.dmg`.
+2. Unzip it and open the disk image, then drag Magic onto the Applications shortcut. *You see:* Magic in
+   Applications, replaced. Your apps in `~/Magic/apps` and Magic's data in `~/Library/Application Support/Magic`
+   stay as they were.
+3. Run the same `xattr -dr com.apple.quarantine /Applications/Magic.app` command in Terminal, then open Magic
+   from Applications. *You see:* "Magic 0.0.0-pr12.5" as the first line of the menu bar menu.
+4. The test build does not update itself, and no release replaces it. To go back, install the latest release
+   from step 1 of [Try it](#try-it): it replaces the test build the same way.
+
 ## Limits
 
 - macOS only, and the cask needs macOS 13 Ventura or later.
