@@ -184,7 +184,7 @@ export type FilesRequest = {
   watch?: boolean;
   /**
    * A linked source: the file (CSV, JSON, SQLite or Parquet) appears in `query()` as a table of this
-   * name ({@link TABLE_NAME}), reloaded when it changes (needs `watch`).
+   * name ({@link TABLE_NAME}), reloaded when it changes if `watch` is set, else loaded once.
    */
   as?: string;
 };
