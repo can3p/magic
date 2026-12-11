@@ -53,6 +53,7 @@ jobs:
           hutch --version | tee "$OUT/versions.txt"
           bun run bundle 2>&1 | tee "$OUT/bundle.log"
           bun run auth 2>&1 | tee "$OUT/auth-build.log"
+          ls -la bundle/auth 2>&1 | tee -a "$OUT/auth-build.log"
           MAGIC_VERSION=0.0.1 hutch electrobun build --env=stable 2>&1 | tee "$OUT/build-1.log"
           app=$(find build -maxdepth 4 -name '*.app' -type d | head -1)
           echo "app: $app" >> "$OUT/versions.txt"

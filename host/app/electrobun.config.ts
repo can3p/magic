@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { ElectrobunConfig } from "electrobun";
 import { BUNDLE_ID } from "../../core/contracts.ts";
 
@@ -23,7 +24,11 @@ export default {
       "bundle/core.js": "core/main.js",
       "bundle/cli/magic.js": "cli/magic.js",
       "bundle/lib": "lib",
-      ...(existsSync("bundle/auth/magic-auth") ? { "bundle/auth/magic-auth": "auth/magic-auth" } : {}),
+      // Checked beside this file: the build may evaluate the config from another working directory.
+      ...(existsSync(join(import.meta.dir ?? ".", "bundle/auth/magic-auth")) ||
+      existsSync("bundle/auth/magic-auth")
+        ? { "bundle/auth/magic-auth": "auth/magic-auth" }
+        : {}),
       // The CI-only report-cmd hook exists only in builds made with MAGIC_CI_HOOKS=1 (host-mac.yml sets it,
       // release.yml never does): the host checks for this file.
       ...(process.env.MAGIC_CI_HOOKS === "1" ? { "ci-hooks.flag": "ci-hooks.flag" } : {}),

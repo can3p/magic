@@ -68,7 +68,15 @@ import {
   type Screen as ScreenRect,
   updateChrome,
 } from "../../../placement.ts";
-import { findIcon, removeStub, type StubHooks, type StubTools, stubsDir, syncStubs } from "../../../stubs.ts";
+import {
+  existingStubs,
+  findIcon,
+  removeStub,
+  type StubHooks,
+  type StubTools,
+  stubsDir,
+  syncStubs,
+} from "../../../stubs.ts";
 import { helperPath, runTouchId } from "../../../touch-id.ts";
 import {
   checkFailed,
@@ -283,7 +291,8 @@ function afterDelete(name: string, id: string) {
     note("deleteCheck", {
       name,
       id,
-      stubGone: !existsSync(STUBS) || existingStubFolders().length === 0,
+      // Only this app's stub: other seeded apps (weather) keep theirs.
+      stubGone: !existsSync(STUBS) || !existingStubs(STUBS).has(id),
       stubFolders: existingStubFolders(),
       trash,
       hotkeyStillRegistered: hotkeys.registered.has(name),
