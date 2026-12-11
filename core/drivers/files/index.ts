@@ -2,6 +2,13 @@
 // (core/drivers/README.md). Every path is resolved with realpath when the request is read and again on
 // every call (in `cover` and once more in `run`), so `..` or a symlink, even one swapped in after the
 // grant, cannot leave the granted path.
+//
+// Limits of what a path check can tell:
+// - A hard link inside the grant to a file outside it is the same file, and nothing in the path says so:
+//   a read sees that file's content. A write never changes it: writes replace the link with a new file
+//   (temp file + rename), so the other name keeps its old content. Hence no `st_nlink` check.
+// - Between the last check of the parent directory and `rename` a swap is still possible; Node has no
+//   `renameat` on a held directory handle. The window is a few microseconds and needs a racing writer.
 import { randomBytes } from "node:crypto";
 import { type FSWatcher, watch as fsWatch, lstatSync, realpathSync } from "node:fs";
 import { lstat, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -36,6 +43,20 @@ export function within(p: string, dir: string): boolean {
   return p === dir || dir === "/" || p.startsWith(dir + sep);
 }
 
+/** Case-folded and NFC: how a case-insensitive, normalization-insensitive disk (APFS) compares names. */
+const fold = (p: string): string => p.normalize("NFC").toLowerCase();
+
+/** Test seams: the platform's path semantics and a hook in `write` between its checks and the rename. */
+export const testing = {
+  /** APFS: call paths are compared with grant paths case-folded. Refusals are always case-folded. */
+  caseInsensitive: process.platform === "darwin",
+  beforeRename: undefined as undefined | ((dir: string) => void),
+};
+
+/** `within` as the disk sees it: folded on a case-insensitive platform. */
+const withinOnDisk = (p: string, dir: string): boolean =>
+  testing.caseInsensitive ? within(fold(p), fold(dir)) : within(p, dir);
+
 /** The realpath of `p`, or of its deepest existing ancestor with the rest of `p` appended. */
 function resolveExisting(p: string): string {
   const rest: string[] = [];
@@ -68,24 +89,26 @@ function shown(p: string, home = homedir()): string {
 }
 
 /**
- * Throws `refused` for a path no grant may ever cover: `/`, home itself, `~/Library`, and anything equal
- * to, inside or containing Magic's apps, data and trash dirs. Checks both the given and resolved dirs.
+ * Throws `refused` for a path no grant may ever cover: `/`, home itself or anything containing it,
+ * `~/Library`, and anything equal to, inside or containing Magic's apps, data and trash dirs. Checks both
+ * the given and resolved dirs, always case-folded and NFC (on APFS `~/library` is `~/Library`).
  */
-function refuse(p: string, env: DriverEnv): void {
-  const both = (d: string) => [resolve(d), resolveExisting(resolve(d))];
+function refuse(path: string, env: DriverEnv): void {
+  const p = fold(path);
+  const both = (d: string) => [fold(resolve(d)), fold(resolveExisting(resolve(d)))];
   const homes = both(env.home);
   const magic = [env.paths.appsDir, env.paths.dataDir, env.paths.trashDir].flatMap(both);
   const why =
     p === "/"
       ? "the whole disk"
-      : homes.includes(p)
+      : homes.some((h) => within(h, p))
         ? "the home directory"
-        : homes.some((h) => within(p, join(h, "Library")))
+        : homes.some((h) => within(p, join(h, "library")))
           ? "~/Library"
           : magic.some((d) => within(p, d) || within(d, p))
             ? "Magic's own files"
             : undefined;
-  if (why) throw new DriverError("refused", `files: ${shown(p, env.home)} is never grantable (${why})`);
+  if (why) throw new DriverError("refused", `files: ${shown(path, env.home)} is never grantable (${why})`);
 }
 
 function grantable(p: string, env: DriverEnv): boolean {
@@ -178,7 +201,7 @@ type Need = "read" | "write" | "watch";
 /** Does `item` cover `p` for `need`? An item on a never-grantable path (a stale or forged one) covers nothing. */
 function covers(item: GrantItem, p: string, need: Need, env: DriverEnv): boolean {
   const k = item.driver === "files" ? parseKey(item.item) : undefined;
-  if (!k || !within(p, k.path) || !grantable(k.path, env)) return false;
+  if (!k || !withinOnDisk(p, k.path) || !grantable(k.path, env)) return false;
   return need === "read" || (need === "write" ? k.access === "write" : k.watch);
 }
 
@@ -362,16 +385,33 @@ const write = method<WriteArgs>({
   summary: summaryOf("write"),
   async run(a, ctx) {
     const p = realIn(a.path, ctx, "write");
+    const dir = dirname(p);
+    // `p` is a real path, so a symlink here is a dangling one (realpath could not follow it).
+    const link = await lstat(p).catch(() => undefined);
+    if (link?.isSymbolicLink())
+      throw new DriverError("refused", `files: ${shown(p, ctx.env.home)} is a symlink`);
     const s = await stat(p).catch(() => undefined);
     if (s?.isDirectory()) fail({ code: "EISDIR" }, p);
+    /** The directory is still the checked one: no symlink swapped in for it or above it. */
+    const sameDir = () => {
+      let now: string | undefined;
+      try {
+        now = realpathSync(dir);
+      } catch {}
+      if (now !== dir)
+        throw new DriverError("refused", `files: ${shown(dir, ctx.env.home)} changed during the write`);
+    };
     const data =
       typeof a.content === "string"
         ? Buffer.from(a.content, "utf8")
         : Buffer.from(a.content.base64, "base64");
     // Temp file + rename in the same directory: a reader never sees half a file.
-    const tmp = join(dirname(p), `.${basename(p)}.${randomBytes(6).toString("hex")}.tmp`);
+    const tmp = join(dir, `.${basename(p)}.${randomBytes(6).toString("hex")}.tmp`);
     try {
+      sameDir();
       await writeFile(tmp, data, { flag: "wx", mode: s ? s.mode & 0o777 : 0o644 });
+      testing.beforeRename?.(dir);
+      sameDir();
       await rename(tmp, p);
     } catch (e) {
       await rm(tmp, { force: true }).catch(() => {});

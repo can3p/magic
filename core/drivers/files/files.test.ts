@@ -2,11 +2,13 @@
 // never-grantable paths, limits, and watch debouncing and stopping.
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   truncateSync,
@@ -17,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FILES_LIMITS, type GrantItem, type Json, paths } from "../../contracts.ts";
 import { type CallContext, type DriverEnv, DriverError } from "../driver.ts";
-import { driver } from "./index.ts";
+import { driver, testing } from "./index.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "magic-files-")));
 const home = join(root, "home");
@@ -341,5 +343,92 @@ describe("watch", () => {
     await settle();
     ac.abort();
     expect(pushed).toContainEqual({ path: join(work, "new.txt"), kind: "change" });
+  });
+});
+
+describe("follow-up hardening", () => {
+  // Magic's dirs outside home, so only the home rules can refuse what is under it.
+  const users = join(root, "Users");
+  const me = join(users, "me");
+  const magic = join(root, "m", "Café");
+  const env2: DriverEnv = {
+    home: me,
+    paths: paths(
+      {
+        HOME: me,
+        MAGIC_APPS_DIR: join(magic, "apps"),
+        MAGIC_DATA_DIR: join(magic, "data"),
+        MAGIC_TRASH_DIR: join(magic, "trash"),
+      },
+      "linux",
+    ),
+  };
+  beforeEach(() => {
+    for (const d of [join(me, ".ssh"), join(me, "Library", "Keychains"), join(magic, "apps")])
+      mkdirSync(d, { recursive: true });
+    writeFileSync(join(me, ".ssh", "id"), "key");
+  });
+
+  test.each([
+    ["an ancestor of home", users],
+    ["home", me],
+    ["~/library, any case", "~/library/Keychains"],
+    ["~/LIBRARY", "~/LIBRARY"],
+    ["Magic's dir in NFD and another case", join(root, "m", "CAFE\u0301")],
+  ])("never grants %s", async (_why, path) => {
+    expect(await code(() => driver.items([{ path }], env2))).toBe("refused");
+  });
+
+  test("an item on an ancestor of home covers nothing under it", async () => {
+    const m = driver.methods.read;
+    if (!m) throw new Error("read");
+    const forged: GrantItem[] = [{ driver: "files", item: `read:${users}`, text: "", sensitive: true }];
+    expect(await m.cover(m.parse({ path: "~/.ssh/id" }), forged, env2)).toBeUndefined();
+  });
+
+  test("call paths are compared case-folded on a case-insensitive disk only", async () => {
+    const g = grant("~/work");
+    const before = testing.caseInsensitive;
+    try {
+      testing.caseInsensitive = false;
+      expect(await code(() => call("read", { path: "~/WORK/a.txt" }, g))).toBe("not-granted");
+      testing.caseInsensitive = true;
+      // Covered; on this (case-sensitive) disk the file then does not exist.
+      expect(await code(() => call("read", { path: "~/WORK/a.txt" }, g))).toBe("failed");
+    } finally {
+      testing.caseInsensitive = before;
+    }
+  });
+
+  test("a write through a dangling symlink is refused", async () => {
+    symlinkSync(join(outside, "new.txt"), join(work, "d.txt"));
+    expect(
+      await code(() => call("write", { path: "~/work/d.txt", content: "x" }, grant("~/work", "write"))),
+    ).toBe("refused");
+    expect(readdirSync(outside)).toEqual(["secret.txt"]);
+  });
+
+  test("a parent swapped for a symlink before the rename is refused", async () => {
+    testing.beforeRename = () => {
+      renameSync(join(work, "sub"), join(work, "sub-real"));
+      symlinkSync(outside, join(work, "sub"));
+    };
+    try {
+      expect(
+        await code(() => call("write", { path: "~/work/sub/x.txt", content: "x" }, grant("~/work", "write"))),
+      ).toBe("refused");
+    } finally {
+      testing.beforeRename = undefined;
+    }
+    expect(readdirSync(outside)).toEqual(["secret.txt"]);
+    // The temp file moved with the real directory; it stays there, inside the grant, never as x.txt.
+    expect(readdirSync(join(work, "sub-real"))).not.toContain("x.txt");
+  });
+
+  test("a write to a hard link never changes the file outside", async () => {
+    linkSync(join(outside, "secret.txt"), join(work, "h.txt"));
+    await call("write", { path: "~/work/h.txt", content: "x" }, grant("~/work", "write"));
+    expect(readFileSync(join(outside, "secret.txt"), "utf8")).toBe("secret");
+    expect(readFileSync(join(work, "h.txt"), "utf8")).toBe("x");
   });
 });
