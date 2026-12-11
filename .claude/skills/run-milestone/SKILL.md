@@ -47,21 +47,30 @@ The prompt carries the goal, the shared design, the task's row and its `###` sec
 - Each task goes to a `general-purpose` subagent with the model on the prompt's first line (`haiku`
   cheap, `sonnet` mid, `opus` strong). The coordinator writes code only for contract tasks the plan marks
   as its own, or after a task failed twice. Never `fork`: it drags your context along.
-- Tasks owning disjoint files go out in **one message**. A task that builds or tests the whole tree while
-  others write runs with `isolation: "worktree"`; push the branch first, since worktrees start from
-  `origin`. Merge a finished worktree by committing there and cherry-picking.
+- Tasks owning disjoint files go out in **one message**, each in a worktree of its own, since `check-q`
+  runs over the whole tree and fails on another task's half-written files. Make the worktrees yourself
+  from the milestone's head (`git worktree add -b <id>-task-<X> <dir> HEAD`, then `bun install` there) and
+  start the prompt with "your working tree is <dir>; work only there". The Agent tool's `isolation:
+  "worktree"` starts from `origin/main`, not the milestone branch, and fails in clones without that ref.
+  Merge a finished task by committing in its worktree and cherry-picking; remove the worktrees after.
 - **Splitting is yours.** No two parallel tasks write the same file (`package.json`, a registry, a
   shared type). A signature that one task defines and another calls is fixed and committed by you before
   dispatch.
 - Subagents run no git commands and delete no tracked files: deletions are yours, with `git rm`, first.
 - **Resume, don't re-dispatch.** A rate-limited subagent keeps its context: continue it with
-  `SendMessage`. Past ~250k context, a rework round goes to a fresh agent with a focused prompt.
+  `SendMessage`, and so does a follow-up to a finished task (reset its worktree to the milestone head
+  first). Past ~250k context, a rework round goes to a fresh agent with a focused prompt.
+- **Code that can't run here** (Electrobun, macOS APIs) is proven by a workflow on that platform: the task
+  writes it, you push and run it. `workflow_dispatch` works only once the workflow is on `main`, so a new
+  one also triggers on pushes to the milestone branch, limited by `paths`, until close. Make it record
+  raw values (frames, versions, errors) and print its reports to the job log: artifacts can't be
+  downloaded from every session, and a bare pass/fail costs another run to explain.
 - **Escalate once.** A task that fails its Done-when twice moves up one tier with the failure summary. If
   it fails there, stop and report.
 - **Tier by consequence, not difficulty.** A mistake its own tests would catch: go cheap. One that would go
   unnoticed (a permission check that passes when it should fail): go strong.
 
-Replies are at most 12 lines: `DONE | BLOCKED <id>`, `files:`, `tests:`, `bugs:`, `needs:`. Ask for
+Replies are at most 12 lines: `DONE | BLOCKED <id>`, `files:`, `tests:`, `bugs:`, `needs:`, `unsure:`. Ask for
 details with `SendMessage`, never by reading the subagent's files whole.
 
 ## 5. Verify each task on a budget
