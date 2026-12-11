@@ -59,13 +59,22 @@ Each is `method<Args>({ kind, stream?, parse, cover, run, summary, bytes? })`:
 5. `stream: true`: `run` resolves with the first answer, then pushes events until `ctx.signal` aborts.
 6. `summary(args)`: one audit line: what and where, no secrets, no query strings.
 
-Limits (sizes, rates, concurrency) are constants in `core/contracts.ts` and enforced in the driver.
+Limits (sizes, rates, concurrency) are constants in `core/contracts.ts` and enforced in the driver:
+
+- Limits that count effects (rates, concurrency) are checked in `run`. The broker answers a shadow's
+  `write` call without calling `run`, so a suppressed call never counts.
+- Per-app state (rate windows, in-flight counts) lives in a module-level `Map` keyed by `ctx.app.id`. Export
+  a `reset…()` for tests, and fake time by stubbing `Date.now`.
+- `parse` fills absent optional fields with the values `run` needs (`body` → `""`), so `run` never
+  checks for `undefined`.
 
 ## The SDK wrapper
 
 `sdk/caps/<key>.ts` exports plain functions that call `globalThis.__magic.caps.call(key, method, args)`
 (or `subscribe` for streams) with exactly the wire args, and return the wire result, converted only where
-the page has a better type (`net.html` → `Document`). It adds no checks of its own: the core does them.
+the page has a better type (`net.html` → `Document`). It adds no checks of its own: the core does them. The runtime always installs `__magic.caps`, so the
+wrapper does not guard for its absence. Test it in `sdk/caps/<key>.test.ts` with a fake transport that
+records the calls, and keep the reference section true to it.
 
 ## Tests a driver needs
 
