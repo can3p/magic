@@ -68,6 +68,6 @@ test("Connect Claude Code copies the quoted command through pbcopy", async () =>
 test("the page and info are served, unknown paths are 404", async () => {
   const { handle } = setup(true);
   expect(await (await handle("GET", "/")).text()).toBe("<h1>hi</h1>");
-  expect((await (await handle("GET", "/info")).json()).command).toContain("claude mcp add magic --");
+  expect((await (await handle("GET", "/info")).json()).command).toContain("claude mcp add -s user magic --");
   expect((await handle("GET", "/nope")).status).toBe(404);
 });

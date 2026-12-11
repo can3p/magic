@@ -85,8 +85,10 @@ test("crc32 matches the known check value", () => {
 });
 
 test("the Claude Code line quotes paths with spaces and quotes", () => {
-  expect(claudeCodeCommand(BUN, JS)).toBe(`claude mcp add magic -- '${BUN}' '${JS}' mcp`);
-  expect(claudeCodeCommand("/a/bun", "/a/magic.js")).toBe("claude mcp add magic -- /a/bun /a/magic.js mcp");
+  expect(claudeCodeCommand(BUN, JS)).toBe(`claude mcp add -s user magic -- '${BUN}' '${JS}' mcp`);
+  expect(claudeCodeCommand("/a/bun", "/a/magic.js")).toBe(
+    "claude mcp add -s user magic -- /a/bun /a/magic.js mcp",
+  );
   expect(shellQuote("it's")).toBe(`'it'\\''s'`);
 });
 

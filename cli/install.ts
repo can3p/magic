@@ -9,9 +9,9 @@ export function shellQuote(s: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`;
 }
 
-/** The line to paste into a terminal to add Magic to Claude Code. */
+/** The line to paste into a terminal to add Magic to Claude Code, in user scope so it works in every folder. */
 export function claudeCodeCommand(bun: string, magicJs: string): string {
-  return `claude mcp add ${MCP_SERVER_NAME} -- ${shellQuote(bun)} ${shellQuote(magicJs)} mcp`;
+  return `claude mcp add -s user ${MCP_SERVER_NAME} -- ${shellQuote(bun)} ${shellQuote(magicJs)} mcp`;
 }
 
 export const LAUNCHER_PATH = "server/magic.sh";
