@@ -48,3 +48,11 @@ Each has a recommendation, so the owner can reply "as recommended".
   Drive/Dropbox, no infrastructure but slow). *Recommended:* one open-source, end-to-end-encrypted relay
   you can self-host, with a default instance; LAN discovery for games in the same room; a cloud folder
   for syncing your own devices. Decide before M9.
+- **Q22. WebRTC in every frame.** The CSP does not govern WebRTC, so an app could reach any host without a
+  `net` grant. Magic strips it from the top frame (host preload), every HTML page an app port serves, and
+  frames the page creates, but a page-level script can't close every path (a `srcdoc` frame loading the
+  app's own script, an SVG document, re-navigating a frame to `about:blank`, code that runs during an
+  insertion). Electrobun injects its preload into the main frame only. Options: patch Electrobun (or send
+  upstream) a `forMainFrameOnly: false` preload, turn WebRTC off through a WKWebView preference in that
+  patch, or accept the gap. *Recommended:* patch Electrobun to turn WebRTC off by preference (complete,
+  no script races) and send it upstream; until then the gap stays documented. Decide before M3 ships.

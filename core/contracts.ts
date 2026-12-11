@@ -322,7 +322,7 @@ export type FileEvent = { path: string; kind: "change" | "delete" };
 export function cspFor(port: number): string {
   return [
     "default-src 'self'",
-    `script-src 'self' '${IMPORT_MAP_HASH}' 'unsafe-eval' 'wasm-unsafe-eval'`,
+    `script-src 'self' '${HARDEN_SCRIPT_HASH}' '${IMPORT_MAP_HASH}' 'unsafe-eval' 'wasm-unsafe-eval'`,
     `connect-src 'self' ws://127.0.0.1:${port}`,
     "img-src 'self' data: blob:",
     "style-src 'self' 'unsafe-inline'",
@@ -381,7 +381,7 @@ export const LIB_FILES = {
   },
 } as const;
 
-/** The import map every app page carries inline: the one inline script the CSP allows, by hash. */
+/** The import map every app page carries inline, allowed by the CSP by its hash (as is {@link HARDEN_SCRIPT}). */
 export const IMPORT_MAP = JSON.stringify({
   imports: Object.fromEntries(
     Object.entries(LIB_FILES.imports).map(([spec, file]) => [spec, `${LIB_PREFIX}${file}`]),
@@ -394,13 +394,51 @@ export const IMPORT_MAP = JSON.stringify({
 export const IMPORT_MAP_HASH = "sha256-/fwCRXcJllB7zEAjjBLTj8NeMUhhfa114Q27AorN7F8=";
 
 /**
+ * The script that removes WebRTC (RTCPeerConnection and kin: a two-way channel through a TURN server that
+ * the CSP does not govern) from an app's windows. It runs twice in the top frame, idempotently: as the
+ * host's preload, and as the first element of every HTML document an app port serves (the core puts it
+ * first in `<head>`; {@link cspFor} allows it by {@link HARDEN_SCRIPT_HASH}). Each API becomes a frozen
+ * `undefined` on the window.
+ *
+ * A frame the page creates synchronously (the initial about:blank window of an iframe, frame or object)
+ * gets no served document, so the script also hooks the DOM insertion paths (Node, ParentNode/ChildNode
+ * methods, innerHTML/outerHTML, insertAdjacentHTML, document.write, Range.insertNode): after the original
+ * runs, every child window of the node's document is stripped and gets the same hooks (so its methods
+ * cannot be borrowed to add an unstripped frame). The contentWindow/contentDocument getters strip before
+ * returning, and a capturing `load` listener on the document (registered first, so it runs before the
+ * page's) strips frames before an about:blank frame's synchronous load event reaches page code. A marker
+ * property on each window keeps it idempotent; cross-origin windows throw and are skipped.
+ *
+ * blob: and data: frames need nothing more: frame-src 'self' refuses them. srcdoc frames inherit the
+ * page's CSP, which refuses their inline scripts; a srcdoc document that loads a script from the app's
+ * own origin is not covered here.
+ */
+export const HARDEN_SCRIPT =
+  '(function(){var N=["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate"],M="__magicHardened",G=["contentWindow","contentDocument"],P=["before","after","replaceWith"],' +
+  'C={Node:["appendChild","insertBefore","replaceChild"],Element:["append","prepend","before","after","replaceWith","replaceChildren","insertAdjacentElement","insertAdjacentHTML","setHTMLUnsafe"],CharacterData:P,DocumentType:P,Document:["append","prepend","replaceChildren","write","writeln"],HTMLDocument:["write","writeln"],DocumentFragment:["append","prepend","replaceChildren"],ShadowRoot:["setHTMLUnsafe"],Range:["insertNode","surroundContents"]},' +
+  'S={Element:["innerHTML","outerHTML"],ShadowRoot:["innerHTML"]},F={HTMLIFrameElement:G,HTMLFrameElement:G,HTMLObjectElement:G};' +
+  "function strip(w){for(var i=0;i<N.length;i++){try{delete w[N[i]];}catch(e){}try{Object.defineProperty(w,N[i],{value:undefined,writable:false,configurable:false,enumerable:false});}catch(e){}}}" +
+  "function harden(w){try{if(!w||w[M])return;strip(w);Object.defineProperty(w,M,{value:true});hook(w);sweep(w.document);}catch(e){}}" +
+  "function sweep(d){try{var v=d&&d.defaultView;if(v)for(var i=0;i<v.length;i++)harden(v[i]);}catch(e){}}" +
+  "function docOf(x){try{if(x&&x.startContainer)x=x.startContainer;return x&&(x.nodeType===9?x:x.ownerDocument);}catch(e){}}" +
+  "function each(w,t,f){for(var c in t){var p=w[c]&&w[c].prototype;for(var i=0;p&&i<t[c].length;i++){var d=Object.getOwnPropertyDescriptor(p,t[c][i]);if(d)f(p,t[c][i],d);}}}" +
+  "function hook(w){" +
+  'each(w,C,function(p,n,d){var o=d.value;if(typeof o!=="function")return;d.value=function(){try{return o.apply(this,arguments);}finally{sweep(docOf(this));}};Object.defineProperty(p,n,d);});' +
+  "each(w,S,function(p,n,d){var o=d.set;if(!o)return;d.set=function(x){try{o.call(this,x);}finally{sweep(docOf(this));}};Object.defineProperty(p,n,d);});" +
+  "each(w,F,function(p,n,d){var o=d.get;if(!o)return;d.get=function(){var r=o.call(this);harden(r&&r.nodeType===9?r.defaultView:r);return r;};Object.defineProperty(p,n,d);});" +
+  'try{w.document.addEventListener("load",function(e){sweep(docOf(e.target));},true);}catch(e){}}' +
+  "harden(window);})();";
+/** `sha256-<base64>` of {@link HARDEN_SCRIPT}; `contracts.test.ts` recomputes it: change both together. */
+export const HARDEN_SCRIPT_HASH = "sha256-haRPrZctL17T66CZc46MvVjPBdMMyIXm1fxON5gIFGA=";
+
+/**
  * `GET /` on an app's port returns this page (the app has no index.html of its own). The runtime runs
- * before the entry module, so it can catch the entry's load errors.
+ * before the entry module, so it can catch the entry's load errors; {@link HARDEN_SCRIPT} runs before both.
  */
 export function indexHtml(app: AppJson, v?: string): string {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html>
-<html><head><meta charset="utf-8"><title>${esc(app.title)}</title>
+<html><head><script>${HARDEN_SCRIPT}</script><meta charset="utf-8"><title>${esc(app.title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script type="importmap">${IMPORT_MAP}</script>
 <script src="${LIB_PREFIX}${LIB_FILES.runtime}"></script>

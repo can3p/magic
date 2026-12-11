@@ -46,8 +46,8 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
 - `onboarding/`: the "Connect an agent" window (first launch and tray): installs the `.mcpb` into Claude Desktop,
   copies the `claude mcp add` line (built by `cli/install.ts`). `bun run bundle` also bundles `cli/magic.ts` into
   the app's resources as `cli/magic.js`, next to the core.
-- `hardening.ts`: the document-start preload that removes WebRTC from app windows (the CSP does not govern
-  it), and `coreEnv`: release builds spawn the core without `MAGIC_*`, `BUN_*` and `NODE_OPTIONS`, from a
+- `hardening.ts`: the main-frame preload (core's `HARDEN_SCRIPT`, which removes WebRTC and hooks frame
+  creation; the core also puts it first in every HTML page an app port serves), and `coreEnv`: release builds spawn the core without `MAGIC_*`, `BUN_*` and `NODE_OPTIONS`, from a
   working dir inside the bundle.
 - `app/`: the Electrobun project (`src/bun/index.ts` is the main process, `src/launcher/` the launcher view).
   `tsc` skips it; build it on macOS with `bun run bundle` then `hutch electrobun build --env=stable`.

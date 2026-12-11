@@ -48,8 +48,8 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
   in is picked up at the next start; one deleted is dropped), in the data dir (`MAGIC_DATA_DIR`, default
   `~/Library/Application Support/Magic`), next to the bridge's socket and token.
 - **Serving.** Each app has a port from 41000–41999, kept in the registry so its origin, and the storage
-  that hangs off it, stay the same. A port serves `/` (an `index.html` the core generates: import map,
-  runtime, entry module), the app's files (TS/TSX/JSX transpiled per request by `Bun.Transpiler`;
+  that hangs off it, stay the same. A port serves `/` (an `index.html` the core generates: hardening
+  script, import map, runtime, entry module; every HTML page a port serves starts with `HARDEN_SCRIPT`), the app's files (TS/TSX/JSX transpiled per request by `Bun.Transpiler`;
   extensionless imports resolved), `/lib/` (the built SDK, Preact, signals and runtime, from
   `MAGIC_LIB_DIR`, built by `sdk/build.ts` with one shared Preact) and `/__magic/ws`. App paths can't
   escape the app, start with a dot or use the reserved `lib/` and `__magic/` prefixes. Ports are bound
@@ -152,8 +152,11 @@ A cancelled or failed Touch ID sends no decision: the item stays pending.
 What grants protect against: app code, and agents that reach Magic only through MCP (Claude Desktop).
 An agent with a shell runs as the user and could edit `grants.db` itself; release builds still take no
 host behaviour (CI hooks, helper paths, the host report) from the environment and spawn the core without
-`MAGIC_*`, `BUN_*` and `NODE_OPTIONS`, so relaunching Magic changes nothing. The host strips WebRTC from app
-windows at document start, since the CSP does not govern it.
+`MAGIC_*`, `BUN_*` and `NODE_OPTIONS`, so relaunching Magic changes nothing. WebRTC is stripped from app
+windows, since the CSP does not govern it: in the top frame by the host's preload, in every HTML document an
+app port serves by its first script (`HARDEN_SCRIPT`, allowed by hash), and in frames the page creates by that
+script's DOM insertion hooks. A page-level script can't close every path, so a frame can still reach
+WebRTC in some cases (Q22 in `docs/open-questions.md`).
 The shadow flag on a call is the page's word and only keeps honest apps' checks harmless: a shadow
 runs the same code with the same grants it will have once swapped in.
 

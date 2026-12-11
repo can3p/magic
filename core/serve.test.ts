@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appOrigin, cspFor, RUNTIME_WS_PATH } from "./contracts.ts";
+import { Window } from "happy-dom";
+import { appOrigin, cspFor, HARDEN_SCRIPT, HARDEN_SCRIPT_HASH, RUNTIME_WS_PATH } from "./contracts.ts";
 import { Hub } from "./hub.ts";
 import { type AppServer, KEY_PARAM, runtimeKey, runtimeWsUrl, startAppServer, windowUrl } from "./serve.ts";
 
@@ -20,6 +21,15 @@ beforeAll(async () => {
   await Bun.write(join(appDir, "main.tsx"), "export const x: number = 1;\n");
   await Bun.write(join(appDir, "broken.ts"), "export const = ;\n");
   await Bun.write(join(appDir, "sw.js"), "self.onfetch = (e) => e.respondWith(new Response('no csp'));\n");
+  await Bun.write(
+    join(appDir, "other.html"),
+    '<!DOCTYPE html>\n<html><head><script src="/main.tsx"></script></head><body></body></html>\n',
+  );
+  await Bun.write(join(appDir, "bare.html"), '<script src="/main.tsx"></script><p>hi</p>\n');
+  await Bun.write(
+    join(appDir, "lead.html"),
+    " \n<!doctype html><html><head><title>t</title></head></html>\n",
+  );
   await Bun.write(join(libDir, "preact.js"), "export const marker = 1;\n");
   server = startAppServer(
     {
@@ -99,6 +109,43 @@ const WS_KEYED = () => `${RUNTIME_WS_PATH}?${KEY_PARAM}=${runtimeKey(server.port
 
 const get = (path: string, headers: Record<string, string> = {}, method = "GET") =>
   fetch(base + path, { method, headers });
+
+describe("the hardening script", () => {
+  const tag = `<script>${HARDEN_SCRIPT}</script>`;
+  const firstInHead = (body: string) => {
+    const doc = new Window().document;
+    doc.write(body);
+    return (
+      doc.head.firstElementChild?.textContent === HARDEN_SCRIPT &&
+      doc.scripts[0]?.textContent === HARDEN_SCRIPT
+    );
+  };
+  test("the generated page runs it first in <head>, allowed by its hash", async () => {
+    const res = await get("/");
+    const body = await res.text();
+    expect(body).toContain(`<head>${tag}`);
+    expect(firstInHead(body)).toBe(true);
+    expect(res.headers.get("content-security-policy")).toContain(`'${HARDEN_SCRIPT_HASH}'`);
+  });
+  test("an app's own .html file gets it before anything else, after the doctype", async () => {
+    const res = await get("/other.html");
+    expect(res.headers.get("content-type")).toContain("text/html");
+    const body = await res.text();
+    expect(body.startsWith(`<!DOCTYPE html><html><head>${tag}\n<html>`)).toBe(true);
+    expect(firstInHead(body)).toBe(true);
+    expect(res.headers.get("content-security-policy")).toContain(`'${HARDEN_SCRIPT_HASH}'`);
+  });
+  test("an .html file with no doctype or head gets it at the top", async () => {
+    const body = await (await get("/bare.html")).text();
+    expect(body.startsWith(`<html><head>${tag}<script src="/main.tsx">`)).toBe(true);
+    expect(firstInHead(body)).toBe(true);
+    const lead = await (await get("/lead.html")).text();
+    expect(lead.startsWith(` \n<!doctype html><html><head>${tag}<html>`)).toBe(true);
+  });
+  test("other files are served untouched", async () => {
+    expect(await (await get("/lib/preact.js")).text()).toBe("export const marker = 1;\n");
+  });
+});
 
 describe("Content-Security-Policy", () => {
   const cases: [string, string, number, Record<string, string>?, string?][] = [

@@ -1,4 +1,5 @@
 // Host-side hardening that does not depend on the app runtime (which is not a trust boundary).
+import { HARDEN_SCRIPT } from "../core/contracts.ts";
 
 /** WebRTC gives a page a two-way channel (TURN) that the CSP does not govern. */
 export const WEBRTC_APIS = [
@@ -10,15 +11,11 @@ export const WEBRTC_APIS = [
 ] as const;
 
 /**
- * A script for the host to inject at document start into every frame of an app window, before page code.
- * It expects a `window` variable; each API becomes a frozen `undefined` property.
+ * The host's preload for app windows: the core's {@link HARDEN_SCRIPT}, which also runs first in every
+ * page an app port serves. Electrobun injects a preload into the main frame only; the script itself
+ * covers frames the page creates (core/contracts.ts).
  */
-export function webrtcStripScript(): string {
-  return `(function(){var names=${JSON.stringify(WEBRTC_APIS)};for(var i=0;i<names.length;i++){try{delete window[names[i]];}catch(e){}try{Object.defineProperty(window,names[i],{value:undefined,writable:false,configurable:false,enumerable:false});}catch(e){}}})();`;
-}
-
-/** The same script as a self-contained program for the real webview (window is the global there). */
-export const WEBRTC_PRELOAD = webrtcStripScript();
+export const WEBRTC_PRELOAD = HARDEN_SCRIPT;
 
 /**
  * The environment the host gives the core. A release build drops MAGIC_*, BUN_* and NODE_OPTIONS so nothing

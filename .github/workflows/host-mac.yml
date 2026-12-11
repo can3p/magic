@@ -174,12 +174,16 @@ jobs:
           probe '{"name":"app_eval","arguments":{"name":"weather","js":"location.origin"}}' > "$OUT/nav-after.json" 2> "$OUT/nav-after.err" || true
           res "$OUT/nav-after.json" | tee "$OUT/nav-after-result.json"
           jq '.navigation' "$report" | tee "$OUT/navigation.json" || true
-          # 3b. WebRTC is removed from app pages and from a same-origin iframe (the CSP does not govern it): expected "undefined"
+          # 3b. WebRTC is removed from app pages, a same-origin iframe once loaded, and an about:blank iframe read
+          # synchronously after appendChild, as the last of frames[] (the CSP does not govern it): expected "undefined"
           probe '{"name":"app_eval","arguments":{"name":"weather","js":"return typeof RTCPeerConnection + \"/\" + typeof webkitRTCPeerConnection"}}' > "$OUT/webrtc-page.json" 2> "$OUT/webrtc-page.err" || true
           probe '{"name":"app_eval","arguments":{"name":"weather","js":"const f = document.createElement(\"iframe\"); f.src = location.href; document.body.appendChild(f); await new Promise((r) => { f.onload = r; setTimeout(r, 3000); }); return typeof f.contentWindow.RTCPeerConnection"}}' > "$OUT/webrtc-frame.json" 2> "$OUT/webrtc-frame.err" || true
+          probe '{"name":"app_eval","arguments":{"name":"weather","js":"const f = document.createElement(\"iframe\"); document.body.appendChild(f); return typeof frames[frames.length - 1].RTCPeerConnection + \"/\" + typeof f.contentWindow.RTCPeerConnection"}}' > "$OUT/webrtc-blank.json" 2> "$OUT/webrtc-blank.err" || true
+          for f in webrtc-page webrtc-frame webrtc-blank; do echo "--- $f"; cat "$OUT/$f.json" "$OUT/$f.err" 2>/dev/null || true; echo; done
           webrtcPage=false; res "$OUT/webrtc-page.json" | grep -q 'undefined/undefined' && webrtcPage=true
           webrtcFrame=false; res "$OUT/webrtc-frame.json" | grep -q 'undefined' && webrtcFrame=true
-          echo "$webrtcPage" > "$OUT/webrtc-page.txt"; echo "$webrtcFrame" > "$OUT/webrtc-frame.txt"
+          webrtcBlank=false; res "$OUT/webrtc-blank.json" | grep -q 'undefined/undefined' && webrtcBlank=true
+          echo "$webrtcPage" > "$OUT/webrtc-page.txt"; echo "$webrtcFrame" > "$OUT/webrtc-frame.txt"; echo "$webrtcBlank" > "$OUT/webrtc-blank.txt"
           screencapture -x "$OUT/after-navigation.png" || true
           # 4. the Touch ID helper, run with no one at the keyboard (5 s timeout): expected 1 (failed/timed out) or 2
           # (unavailable). The host takes the `magic-auth: <code>` line on stdout as the verdict, else the exit code.
@@ -316,6 +320,7 @@ jobs:
           mcp=$(cat "$OUT/mcp-checks.json" 2>/dev/null || echo '{}')
           webrtcPage=false; [ "$(cat "$OUT/webrtc-page.txt" 2>/dev/null)" = true ] && webrtcPage=true
           webrtcFrame=false; [ "$(cat "$OUT/webrtc-frame.txt" 2>/dev/null)" = true ] && webrtcFrame=true
+          webrtcBlank=false; [ "$(cat "$OUT/webrtc-blank.txt" 2>/dev/null)" = true ] && webrtcBlank=true
           rd="$OUT/host-report-after-delete.json"
           stubOpened=false; [ "$(cat "$OUT/stub-opened.txt" 2>/dev/null)" = true ] && stubOpened=true
           stubIsApp=false
@@ -352,7 +357,7 @@ jobs:
             --arg persisted "$persisted" --arg reopened "$reopened" --argjson mcp "$mcp" \
             --argjson sheetShown "$sheetShown" --argjson cancelPending "$cancelPending" --argjson answered "$answered" \
             --argjson permShown "$permShown" --argjson permBefore "$permBefore" --argjson permRevoked "$permRevoked" --argjson notifyCalled "$notifyCalled" \
-            --argjson webrtcPage "$webrtcPage" --argjson webrtcFrame "$webrtcFrame" --argjson navBlocked "$navBlocked" --argjson helperOk "$helperOk" --argjson helperInApp "$helperInApp" --arg helperCode "$helperCode" \
+            --argjson webrtcPage "$webrtcPage" --argjson webrtcFrame "$webrtcFrame" --argjson webrtcBlank "$webrtcBlank" --argjson navBlocked "$navBlocked" --argjson helperOk "$helperOk" --argjson helperInApp "$helperInApp" --arg helperCode "$helperCode" \
             --argjson helperResult "$(cat "$OUT/helper-result.json" 2>/dev/null || echo null)" \
             --arg v1 "$(j '.version.version // empty' "$r1")" --arg v2 "$(j '.version.version // empty' "$r2")" \
             --arg check "$(j '.updaterCheck.updateAvailable // empty' "$r1")" \
@@ -384,6 +389,7 @@ jobs:
                  navigationToOtherOriginRefused: $navBlocked,
                  webrtcRemovedInPage: $webrtcPage,
                  webrtcRemovedInIframe: $webrtcFrame,
+                 webrtcRemovedInBlankFrame: $webrtcBlank,
                  touchIdHelperInApp: $helperInApp,
                  touchIdHelperExitWithoutUser: $helperOk,
                  updateFound: ($check == "true"),

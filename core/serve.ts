@@ -1,6 +1,6 @@
 // One Bun.serve per app, on 127.0.0.1 and the app's own port: the generated index.html, the app's files
 // (TS/TSX/JSX transpiled per request), /lib/ and the runtime WebSocket. Never imports or runs app code.
-// Every response carries cspFor(port); requests from another origin or site (another app's port is the
+// Every HTML document starts with HARDEN_SCRIPT (WebRTC removal). Every response carries cspFor(port); requests from another origin or site (another app's port is the
 // same site), or naming a Host other than 127.0.0.1 or localhost at this port (DNS rebinding), are refused,
 // so no other page can read the app's files. Service worker scripts are never served, and the WebSocket
 // also needs the app's runtime key (see KEY_PARAM).
@@ -11,6 +11,7 @@ import {
   type AppJson,
   appOrigin,
   cspFor,
+  HARDEN_SCRIPT,
   indexHtml,
   isAppPath,
   LIB_PREFIX,
@@ -61,6 +62,17 @@ const contentType = (path: string): string =>
   TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
 
 const HEADERS = { "Cache-Control": "no-store" };
+
+/** HTML that may come before {@link HARDEN_SCRIPT}: a BOM, HTML whitespace and a doctype; none of it can run. */
+const BEFORE_HARDEN = /^\uFEFF?[\t\n\f\r ]*(?:<!doctype[^>]*>)?/i;
+/**
+ * An app's HTML with {@link HARDEN_SCRIPT} first in `<head>`, so it runs before any of the app's scripts.
+ * The app's own `<html>` tag that follows only adds its attributes, and its `<head>` tag is ignored.
+ */
+export function withHardening(html: string): string {
+  const keep = BEFORE_HARDEN.exec(html)?.[0] ?? "";
+  return `${keep}<html><head><script>${HARDEN_SCRIPT}</script>${html.slice(keep.length)}`;
+}
 const notFound = () => new Response("not found", { status: 404, headers: HEADERS });
 
 async function isFile(path: string): Promise<boolean> {
@@ -116,7 +128,12 @@ async function serveApp(appDir: string, rest: string, v?: string): Promise<Respo
       }
       return new Response(r.js, { headers: { ...HEADERS, "Content-Type": TYPES.js as string } });
     }
-    return new Response(Bun.file(abs), { headers: { ...HEADERS, "Content-Type": contentType(c) } });
+    const type = contentType(c);
+    if (type === TYPES.html)
+      return new Response(withHardening(await Bun.file(abs).text()), {
+        headers: { ...HEADERS, "Content-Type": type },
+      });
+    return new Response(Bun.file(abs), { headers: { ...HEADERS, "Content-Type": type } });
   }
   return notFound();
 }

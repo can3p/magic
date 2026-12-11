@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   cspFor,
   grantKey,
+  HARDEN_SCRIPT,
+  HARDEN_SCRIPT_HASH,
   IMPORT_MAP,
   IMPORT_MAP_HASH,
   indexHtml,
@@ -75,6 +77,16 @@ describe("contracts", () => {
     expect(IMPORT_MAP_HASH).toBe(`sha256-${h}`);
     expect(cspFor(41007)).toContain(`'${IMPORT_MAP_HASH}'`);
     expect(indexHtml({ name: "a", title: "A" })).toContain(`<script type="importmap">${IMPORT_MAP}</script>`);
+  });
+
+  test("the CSP allows the hardening script by its hash, and the page runs it first in <head>", () => {
+    const h = new Bun.CryptoHasher("sha256").update(HARDEN_SCRIPT).digest("base64");
+    expect(HARDEN_SCRIPT_HASH).toBe(`sha256-${h}`);
+    expect(cspFor(41007)).toContain(`'${HARDEN_SCRIPT_HASH}'`);
+    expect(cspFor(41007).split("; ")[1]).not.toContain("unsafe-inline");
+    const html = indexHtml({ name: "a", title: "A" });
+    expect(html).toContain(`<head><script>${HARDEN_SCRIPT}</script><meta charset`);
+    expect(html.indexOf("<script>")).toBe(html.indexOf("<script"));
   });
 
   test("grant keys join driver and item", () => {
