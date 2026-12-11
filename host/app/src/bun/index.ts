@@ -21,6 +21,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { dirname } from "node:path";
 import * as electrobun from "electrobun/main";
 import { ApplicationMenu, BrowserView, BrowserWindow, Screen, Tray, Updater, Utils } from "electrobun/main";
 import {
@@ -42,6 +43,7 @@ import {
   sheetFrame,
   sheetRoute,
 } from "../../../grant-sheet.ts";
+import { coreEnv, WEBRTC_PRELOAD } from "../../../hardening.ts";
 import { Hotkeys, normalizeHotkey } from "../../../hotkeys.ts";
 import { guarded } from "../../../local-route.ts";
 import {
@@ -97,13 +99,15 @@ import permissionsHtml from "../permissions/index.html" with { type: "text" };
 import sheetHtml from "../sheet/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
-const REPORT = process.env.MAGIC_HOST_REPORT === "1";
 // The host's files, from the bundle's own path; env overrides only in CI builds (host/ci-hooks.ts).
 const HOST = hostPaths(`${import.meta.dir}/..`, process.env);
+// The report and the hook need the build-time flag: a release build ignores MAGIC_HOST_REPORT.
+const REPORT = process.env.MAGIC_HOST_REPORT === "1" && HOST.ciBuild;
 // The report-cmd hook (it deletes apps and answers grant sheets without a person) needs the build-time flag
 // file in the bundle as well as REPORT.
 const CI_HOOKS = REPORT && HOST.ciBuild;
-const P = paths();
+// A release build reads no MAGIC_* from the environment, so the host and the core agree on the data dir.
+const P = paths(coreEnv(process.env, HOST.ciBuild));
 mkdirSync(P.dataDir, { recursive: true });
 
 const log = (msg: string) => {
@@ -149,11 +153,12 @@ const tracker = new FrameTracker((name, frame) => {
   core.request("window.frame", { name, frame }).catch((e) => log(`window.frame ${name}: ${e}`));
 });
 
-const coreEnv: Record<string, string | undefined> = { ...process.env, [ENV.libDir]: libDir };
+const coreEnvVars = coreEnv(process.env, HOST.ciBuild, { [ENV.libDir]: libDir });
 const core = new CoreClient({
   command: process.execPath,
   args: [coreEntry],
-  env: coreEnv,
+  env: coreEnvVars,
+  cwd: dirname(coreEntry),
   log,
   onEvent: (ev) => {
     switch (ev.event) {
@@ -386,6 +391,8 @@ function openAppWindow(app: AppSummary) {
     url: app.url,
     frame: { x: 0, y: 0, width: frame.width, height: frame.height },
     autoResize: true,
+    // Document-start script for app windows: removes WebRTC (a way out the CSP does not govern).
+    preload: WEBRTC_PRELOAD,
   } as never);
   windows.set(app.name, { win, view });
   lockNavigation(app, view);
@@ -889,7 +896,7 @@ async function main() {
   version = local.version;
   update = initialUpdate(version);
   onboardingVersion = local.version;
-  coreEnv[ENV.version] = version;
+  coreEnvVars[ENV.version] = version;
   note("version", { version, channel: local.channel, pid: process.pid });
   note("authHelper", { path: authHelper, exists: existsSync(authHelper), ciHooks: CI_HOOKS });
 

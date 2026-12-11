@@ -46,11 +46,14 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
 - `onboarding/`: the "Connect an agent" window (first launch and tray): installs the `.mcpb` into Claude Desktop,
   copies the `claude mcp add` line (built by `cli/install.ts`). `bun run bundle` also bundles `cli/magic.ts` into
   the app's resources as `cli/magic.js`, next to the core.
+- `hardening.ts`: the document-start preload that removes WebRTC from app windows (the CSP does not govern
+  it), and `coreEnv`: release builds spawn the core without `MAGIC_*`, `BUN_*` and `NODE_OPTIONS`, from a
+  working dir inside the bundle.
 - `app/`: the Electrobun project (`src/bun/index.ts` is the main process, `src/launcher/` the launcher view).
   `tsc` skips it; build it on macOS with `bun run bundle` then `hutch electrobun build --env=stable`.
   Env: `MAGIC_VERSION`, `MAGIC_FEED` (update feed, default GitHub Releases `latest/download`),
-  `MAGIC_HOST_REPORT=1` (writes `host-report.json` to the data dir and self-tests; in builds with the CI flag
-  it also takes `open`/`close`/`hotkey`/`delete`/`grant`/`permissions`/`revoke`/`notify` lines from `report-cmd` in the data dir; CI only).
+  `MAGIC_HOST_REPORT=1` (CI builds only, with `ci-hooks.flag`: writes `host-report.json` to the data dir,
+  self-tests and takes `open`/`close`/`hotkey`/`delete`/`grant`/`permissions`/`revoke`/`notify` lines from `report-cmd` in the data dir; CI only).
 
 `.github/workflows/host-mac.yml` builds 0.0.1 and 0.0.2, installs 0.0.1 and checks the whole path
 including the update, and the grant sheet (cancel, allow and deny), the navigation lock and the Touch ID
