@@ -48,6 +48,3 @@ Each has a recommendation, so the owner can reply "as recommended".
   Drive/Dropbox, no infrastructure but slow). *Recommended:* one open-source, end-to-end-encrypted relay
   you can self-host, with a default instance; LAN discovery for games in the same room; a cloud folder
   for syncing your own devices. Decide before M9.
-- **Q21. Touch ID for grants.** Which grants need Touch ID (or the login password) on top of a click?
-  *Recommended:* every `files` grant, and any grant changed in the Apps × Grants window to allow; `net`
-  and `notifications` from a sheet are a click. Revoking never asks. Decide at M3's start.
