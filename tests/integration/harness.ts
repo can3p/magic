@@ -7,7 +7,16 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { type BrowserContext, type BrowserType, chromium, type Page, webkit } from "playwright";
-import type { AppSummary, CoreEvent, ToolInputs, ToolName, ToolResults } from "../../core/contracts.ts";
+import type {
+  AppSummary,
+  CoreEvent,
+  GrantItem,
+  GrantRef,
+  HostMethods,
+  ToolInputs,
+  ToolName,
+  ToolResults,
+} from "../../core/contracts.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 
@@ -159,10 +168,29 @@ export class TestHost {
 /** How the host answers a `confirm` event: the user says yes or no, or never answers (the core times out). */
 export type ConfirmMode = "yes" | "no" | "never";
 
+export type SheetDecision = GrantRef & { allow: boolean; touchId?: boolean };
+type GrantRequestEvent = Extract<CoreEvent, { event: "grant.request" }>;
+
+/** How the test host answers a grant sheet: decide per item, or return undefined to leave the sheet unanswered. */
+export type SheetPolicy = (items: GrantItem[], ev: GrantRequestEvent) => SheetDecision[] | undefined;
+/** The user allows every item (confirming sensitive ones with Touch ID). */
+export const allowAll: SheetPolicy = (items) =>
+  items.map((i) => ({ driver: i.driver, item: i.item, allow: true, touchId: i.sensitive }));
+/** The user denies every item. */
+export const denyAll: SheetPolicy = (items) =>
+  items.map((i) => ({ driver: i.driver, item: i.item, allow: false }));
+/** The user never answers. */
+export const ignore: SheetPolicy = () => undefined;
+
 /** A running core process, with the host protocol on its stdin/stdout. */
 export class Core {
   /** Per test: how `confirm` events are answered. */
   confirmMode: ConfirmMode = "yes";
+  /** Per test: how grant sheets are answered (nobody answers by default). */
+  sheetPolicy: SheetPolicy = ignore;
+  /** Every `grant.request` the core sent, in order. */
+  readonly sheets: GrantRequestEvent[] = [];
+  private waiting = new Map<number, (r: { result?: unknown; error?: { message: string } }) => void>();
   /** Every `confirm` the core asked, in order. */
   readonly confirms: Extract<CoreEvent, { event: "confirm" }>[] = [];
   private nextId = 1;
@@ -193,10 +221,20 @@ export class Core {
         const line = buf.slice(0, i);
         buf = buf.slice(i + 1);
         if (!line.trim()) continue;
-        const msg = JSON.parse(line) as CoreEvent | { id: number };
-        if ("event" in msg) {
+        const msg = JSON.parse(line) as
+          | CoreEvent
+          | { id: number; result?: unknown; error?: { message: string } };
+        if (!("event" in msg)) {
+          this.waiting.get(msg.id)?.(msg);
+          this.waiting.delete(msg.id);
+        } else {
           this.events.push(msg);
           this.host.handle(msg);
+          if (msg.event === "grant.request") {
+            this.sheets.push(msg);
+            const decisions = this.sheetPolicy(msg.items, msg);
+            if (decisions) this.send("grant.answer", { id: msg.id, decisions });
+          }
           if (msg.event === "confirm") {
             this.confirms.push(msg);
             if (this.confirmMode !== "never") {
@@ -212,6 +250,20 @@ export class Core {
   private send(method: string, params: object): void {
     const stdin = this.proc.stdin as { write(s: string): void };
     stdin.write(`${JSON.stringify({ id: ++this.nextId, method, params })}\n`);
+  }
+
+  /** A host request whose response is awaited (`grants.list`, `grant.set`, `audit.list`, `grant.answer`). */
+  request<M extends keyof HostMethods>(
+    method: M,
+    params: HostMethods[M]["params"],
+  ): Promise<HostMethods[M]["result"]> {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, (r) =>
+        r.error ? reject(new Error(r.error.message)) : resolve(r.result as never),
+      );
+      (this.proc.stdin as { write(s: string): void }).write(`${JSON.stringify({ id, method, params })}\n`);
+    });
   }
 
   /** The `app.deleted` events seen so far. */
