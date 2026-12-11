@@ -8,7 +8,7 @@ bun run eval [ids…] [--driver fake|claude-code|api] [--model m] [--baseline]
 ```
 
 Defaults: every eval, driver `claude-code`, model `claude-haiku-5-5`. Each eval runs in a fresh temp
-environment: its own core (apps, data, lib dir, trash), a Chromium page per app window (the host's part;
+environment: its own core (apps, data, lib dir, trash), a browser page per app window (WebKit where it launches, else Chromium) (the host's part;
 `confirm` is answered no) and an MCP connection through `magic mcp`. One line per eval is printed (ok, tool
 calls, tokens, cost, seconds), the record goes to `evals/results/<time>-<driver>-<model>.json` (git-ignored),
 and when `evals/baseline.json` exists the change against it is printed. `--baseline` also writes that file.

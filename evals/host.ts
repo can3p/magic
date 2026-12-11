@@ -1,11 +1,11 @@
-// The eval's own small host: a core in a temp dir, a Chromium page per app window (the host's job),
+// The eval's own small host: a core in a temp dir, a browser page per app window (the host's job),
 // and an MCP connection through `magic mcp`. Nothing here is shared with tests/integration.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { type BrowserContext, chromium, type Page } from "playwright";
+import { type BrowserContext, type BrowserType, chromium, type Page, webkit } from "playwright";
 import type { AppSummary, CoreEvent } from "../core/contracts.ts";
 import type { McpConn } from "./types.ts";
 
@@ -39,6 +39,17 @@ function chromiumPath(): string | undefined {
   const exe = dir && join(base ?? "", dir, "chrome-linux64", "chrome");
   return exe && existsSync(exe) ? exe : undefined;
 }
+
+/** WebKit (the engine of the Mac app's windows, and the one CI installs) when it launches, else Chromium. */
+let picked: Promise<{ type: BrowserType; executablePath?: string }> | undefined;
+const pickBrowser = () =>
+  (picked ??= webkit
+    .launch()
+    .then(async (b) => {
+      await b.close();
+      return { type: webkit };
+    })
+    .catch(() => ({ type: chromium, executablePath: chromiumPath() })));
 
 export type Sandbox = {
   root: string;
@@ -94,8 +105,9 @@ export class EvalHost {
   }
 
   private async openWindow(app: AppSummary): Promise<void> {
-    const ctx = await chromium.launchPersistentContext(join(this.browsersDir, app.name), {
-      executablePath: chromiumPath(),
+    const browser = await pickBrowser();
+    const ctx = await browser.type.launchPersistentContext(join(this.browsersDir, app.name), {
+      executablePath: browser.executablePath,
       viewport: { width: app.window.width, height: app.window.height },
     });
     const page = ctx.pages()[0] ?? (await ctx.newPage());
