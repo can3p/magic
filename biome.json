@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.json", "!**/node_modules", "!site", "!spikes"]
+    "includes": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.json", "!**/node_modules", "!site"]
   },
   "formatter": {
     "enabled": true,

@@ -1,5 +1,5 @@
-// Magic's host: per-app windows, launcher, menu bar, updater. Runs on Electrobun 2 (see
-// spikes/shell for what S0 proved). Everything testable without Electrobun is in host/*.ts.
+// Magic's host: per-app windows, launcher, menu bar, updater. Runs on Electrobun 2; checked on macOS by
+// .github/workflows/host-mac.yml. Everything testable without Electrobun is in host/*.ts.
 //
 // Electrobun calls used here, unproven on a Linux box: Tray.setMenu/on("tray-clicked"), BrowserWindow.on
 // ("move"|"resize"|"close"), getFrame/setFrame/setPosition/focus/close, BrowserView({windowId, partition,

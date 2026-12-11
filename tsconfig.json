@@ -17,5 +17,5 @@
       "magic": ["./sdk/index.tsx"]
     }
   },
-  "exclude": ["node_modules", "site", ".q", "spikes", "host/app"]
+  "exclude": ["node_modules", "site", ".q", "host/app"]
 }

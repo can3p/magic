@@ -1,12 +1,11 @@
-# M1 task E: build the Magic host as 0.0.1 and 0.0.2 on a macOS runner, install 0.0.1, and check the core,
+# Build the Magic host as 0.0.1 and 0.0.2 on a macOS runner, install 0.0.1, and check the core,
 # launcher, an app window, window-frame persistence and the self-update to 0.0.2 from a local feed laid out
 # like GitHub Releases' latest/download. Results: report.json and screenshots, uploaded as an artifact.
 name: Host (macOS)
 
+# The only check of the Electrobun code (Linux CI can't run it): PRs that touch the host, or by hand.
 on:
-  # Pushes run it only while the workflow is not on main yet (workflow_dispatch needs that); host changes only.
-  push:
-    branches: [m1-walking-skeleton]
+  pull_request:
     paths: ["host/**", ".github/workflows/host-mac.yml"]
   workflow_dispatch:
 
