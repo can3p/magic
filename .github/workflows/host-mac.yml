@@ -146,6 +146,11 @@ jobs:
           # a global hotkey (an unused function key combination)
           cmd hotkey pomodoro Ctrl+Alt+Shift+F13; sleep 1
           jq '.hotkey' "$MAGIC_DATA_DIR/host-report.json" | tee "$OUT/hotkey.json" || true
+          # the seeded app and its port, recorded before the delete removes them
+          seeded=false; [ -d "$MAGIC_APPS_DIR/pomodoro" ] && seeded=true; echo "$seeded" > "$OUT/seeded.txt"
+          port=$(jq -r '.apps[0].port // empty' "$MAGIC_DATA_DIR/host-report.json" 2>/dev/null)
+          portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
+          echo "port ${port:-none} answers: $portok" | tee "$OUT/port.txt"; echo "$portok" > "$OUT/port-ok.txt"
           # delete through the host (core app.delete; the confirm dialog is the one part a person clicks)
           cmd delete pomodoro
           for _ in $(seq 1 20); do jq -e '.deleteCheck' "$MAGIC_DATA_DIR/host-report.json" > /dev/null 2>&1 && break; sleep 1; done
@@ -171,10 +176,10 @@ jobs:
           r1="$OUT/host-report-0.0.1.json"; r2="$OUT/host-report-0.0.2.json"
           j() { jq -r "$1" "$2" 2>/dev/null || echo null; }
           socket=false; [ -S "$MAGIC_DATA_DIR/core.sock" ] && socket=true
-          pomodoro=false; [ -d "$MAGIC_APPS_DIR/pomodoro" ] && pomodoro=true
+          # recorded before the delete step removed the app
+          pomodoro=false; [ "$(cat "$OUT/seeded.txt" 2>/dev/null)" = true ] && pomodoro=true
           app=$(j '.moved.app // empty' "$r1")
-          port=$(j '.apps[0].port // empty' "$r1")
-          portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
+          portok=false; [ "$(cat "$OUT/port-ok.txt" 2>/dev/null)" = true ] && portok=true
           open=$(j '.moved.openBeforeClose // false' "$r1")
           persisted=$(j '.moved.persisted // false' "$r1")
           reopened=$(j '.moved.reopenedWhereLeft // false' "$r1")
