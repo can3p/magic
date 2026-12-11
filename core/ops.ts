@@ -456,15 +456,33 @@ export function createOps(deps: OpsDeps): Core {
         if ((e as { code?: string }).code !== "EEXIST") throw e;
       }
     }
-    if (app) await moveDir(app, join(dest, "app"));
-    if (data) await moveDir(data, join(dest, "data"));
+    // All or nothing: data first, then the folder; if the second move fails the first is moved back.
+    const done: [string, string][] = [];
+    try {
+      for (const [from, to] of [
+        [data, join(dest, "data")],
+        [app, join(dest, "app")],
+      ] as const) {
+        if (!from) continue;
+        await moveDir(from, to);
+        done.push([from, to]);
+      }
+    } catch (e) {
+      for (const [from, to] of done.reverse()) await moveDir(to, from).catch(() => {});
+      await rm(dest, { recursive: true, force: true }).catch(() => {});
+      throw e;
+    }
   }
 
-  /** Delete an app (already confirmed), after its pending operations. */
-  function removeApp(name: string): Promise<void> {
+  /**
+   * Delete an app (already confirmed), after its pending operations. With `expectedId`, only that app:
+   * false (nothing deleted) if the name is gone or now belongs to another app.
+   */
+  function removeApp(name: string, expectedId?: string): Promise<boolean> {
     return locked(name, async () => {
       const reg = registry.apps[name];
       const server = servers.get(name);
+      if (expectedId !== undefined && reg?.id !== expectedId) return false;
       if (!reg || !server) throw new ToolError(`no app named "${name}"`);
       if (hub.isOpen(name)) emit({ event: "window.close", name });
       servers.delete(name);
@@ -482,6 +500,7 @@ export function createOps(deps: OpsDeps): Core {
       await save();
       emit({ event: "app.deleted", name, id: reg.id });
       await changed();
+      return true;
     });
   }
 
@@ -595,6 +614,7 @@ export function createOps(deps: OpsDeps): Core {
 
     async app_delete(input) {
       requireApp(input.name);
+      const id = (registry.apps[input.name] as Registry["apps"][string]).id;
       const title = (await store.readAppJson(input.name)).title;
       const ok = await confirm(
         `Delete ${title}?`,
@@ -602,8 +622,7 @@ export function createOps(deps: OpsDeps): Core {
         "Delete",
       );
       if (!ok) return { deleted: false };
-      await removeApp(input.name);
-      return { deleted: true };
+      return { deleted: await removeApp(input.name, id) };
     },
   };
 
@@ -624,9 +643,11 @@ export function createOps(deps: OpsDeps): Core {
       await changed();
       return summary(name);
     },
-    deleteApp: removeApp,
+    async deleteApp(name) {
+      await removeApp(name);
+    },
     answerConfirm(id, ok) {
-      confirms.get(id)?.(ok);
+      confirms.get(id)?.(ok === true);
       confirms.delete(id);
     },
     async setFrame(name, frame) {

@@ -866,11 +866,11 @@ describe("the live loop", () => {
   });
 });
 
-describe("user data routing", () => {
-  const until = async (fn: () => boolean) => {
-    for (let i = 0; i < 100 && !fn(); i++) await Bun.sleep(10);
-  };
+const until = async (fn: () => boolean) => {
+  for (let i = 0; i < 100 && !fn(); i++) await Bun.sleep(10);
+};
 
+describe("user data routing", () => {
   test("data.write acks the writer, feeds every runtime, and data.sync answers a feed or a snapshot", async () => {
     const s = await setup();
     await s.core.app_create({ name: "demo", title: "Demo", open: false });
@@ -915,15 +915,22 @@ describe("user data routing", () => {
     expect(types(b)).not.toContain("data.feed");
   });
 
-  test("user data lives under the app's id, so a reused name starts empty", async () => {
+  test("user data lives under the app's id, never under its name", async () => {
     const s = await setup();
     await s.core.app_create({ name: "demo", title: "Demo", open: false });
     const id = (await s.core.list())[0]?.id as string;
     expect(id).toMatch(/^[0-9a-f]{16}$/);
+    // Data a name-keyed path would hold: it must neither be read nor written.
+    const byName = join(s.p.dataDir, "apps", "demo");
+    dataStores.set(byName, { seq: 5, docs: new Map([["n/old", 1]]), log: [] });
     const a = await s.connect("demo");
+    a.send({ t: "data.sync", since: 0 });
+    await until(() => types(a).includes("data.snapshot"));
+    expect(a.received.find((m) => m.t === "data.snapshot")).toEqual({ t: "data.snapshot", seq: 0, docs: [] });
     a.send({ t: "data.write", id: 1, ops: [{ op: "put", collection: "n", id: "1", doc: 1 }] });
     await until(() => types(a).includes("data.ack"));
-    expect(dataStores.has(join(s.p.dataDir, "apps", id))).toBe(true);
+    expect(dataStores.get(join(s.p.dataDir, "apps", id))?.seq).toBe(1);
+    expect(dataStores.get(byName)?.seq).toBe(5);
   });
 });
 
@@ -1056,6 +1063,17 @@ describe("deleting an app", () => {
     await Bun.write(join(s.p.dataDir, "apps", id, "user.db"), "rows");
     return id;
   };
+  /** A core whose questions wait long: for tests that answer them by hand, on a loaded machine. */
+  const setupPatient = async () => {
+    const root = await mkdtemp(join(tmpdir(), "magic-patient-"));
+    cleanup.push(() => rm(root, { recursive: true, force: true }));
+    return setup({
+      appsDir: join(root, "apps"),
+      dataDir: join(root, "data"),
+      libDir: join(root, "lib"),
+      extra: { confirmTimeoutMs: 30_000 },
+    });
+  };
   const answerWhenAsked = (s: Awaited<ReturnType<typeof setup>>, ok: boolean) =>
     (async () => {
       for (let i = 0; i < 200 && !confirmEvent(s); i++) await Bun.sleep(5);
@@ -1075,13 +1093,129 @@ describe("deleting an app", () => {
     expect(s.events.slice(ev).some((e) => e.event === "app.deleted")).toBe(false);
   });
 
-  test("no answer in time is a no", async () => {
+  test("no answer in time is a no, and a late answer cannot confirm a later delete", async () => {
     const s = await setup();
     await withData(s);
     expect(await s.core.app_delete({ name: "demo" })).toEqual({ deleted: false });
+    const first = confirmEvent(s) as { id: number };
+    const second = s.core.app_delete({ name: "demo" });
+    await Bun.sleep(20);
+    s.core.answerConfirm(first.id, true); // late, for the first question
+    let settled = false;
+    second.then(() => {
+      settled = true;
+    });
+    await Bun.sleep(50);
+    expect(settled).toBe(false);
     expect(fs.existsSync(s.dir("demo"))).toBe(true);
-    s.core.answerConfirm(1, true); // late answer: ignored
+    const asked = s.events.filter((e) => e.event === "confirm");
+    expect(asked).toHaveLength(2);
+    s.core.answerConfirm((asked[1] as { id: number }).id, false);
+    expect(await second).toEqual({ deleted: false });
     expect(fs.existsSync(s.dir("demo"))).toBe(true);
+  });
+
+  test("only the first answer to a question counts", async () => {
+    const s = await setupPatient();
+    await withData(s);
+    const del = s.core.app_delete({ name: "demo" });
+    await Bun.sleep(20);
+    const id = (confirmEvent(s) as { id: number }).id;
+    s.core.answerConfirm(id, false);
+    s.core.answerConfirm(id, true);
+    expect(await del).toEqual({ deleted: false });
+    expect(fs.existsSync(s.dir("demo"))).toBe(true);
+  });
+
+  test("only a boolean true confirms", async () => {
+    const s = await setupPatient();
+    await withData(s);
+    for (const bad of ["yes", 1, {}, null, "true"]) {
+      const del = s.core.app_delete({ name: "demo" });
+      await Bun.sleep(10);
+      const id = s.events.filter((e) => e.event === "confirm").at(-1) as { id: number };
+      s.core.answerConfirm(id.id, bad as never);
+      expect(await del).toEqual({ deleted: false });
+    }
+    expect(fs.existsSync(s.dir("demo"))).toBe(true);
+  });
+
+  test("stop() answers a waiting question no", async () => {
+    const s = await setupPatient();
+    await withData(s);
+    const del = s.core.app_delete({ name: "demo" });
+    await Bun.sleep(20);
+    await s.core.stop();
+    expect(await del).toEqual({ deleted: false });
+    expect(fs.existsSync(s.dir("demo"))).toBe(true);
+  });
+
+  test("two deletes in flight: each answer goes to its own question, the app goes once", async () => {
+    const s = await setupPatient();
+    await withData(s);
+    await s.core.app_create({ name: "other", title: "Other", open: false });
+    const d1 = s.core.app_delete({ name: "demo" });
+    const d2 = s.core.app_delete({ name: "demo" });
+    const d3 = s.core.app_delete({ name: "other" });
+    await Bun.sleep(20);
+    const asked = s.events.filter((e) => e.event === "confirm") as { id: number; title: string }[];
+    expect(asked).toHaveLength(3);
+    const demos = asked.filter((a) => a.title.includes("Demo"));
+    const other = asked.find((a) => a.title.includes("Other"));
+    expect(demos).toHaveLength(2);
+    s.core.answerConfirm(other?.id as number, false); // other: no
+    expect(await d3).toEqual({ deleted: false });
+    expect(fs.existsSync(s.dir("other"))).toBe(true);
+    for (const d of demos) s.core.answerConfirm(d.id, true);
+    expect((await Promise.all([d1, d2])).map((r) => r.deleted).sort()).toEqual([false, true]);
+    expect(fs.existsSync(s.dir("demo"))).toBe(false);
+    expect(fs.readdirSync(trash(s))).toHaveLength(1);
+  });
+
+  test("a yes for an app that was deleted and recreated meanwhile does not touch the new app", async () => {
+    const s = await setupPatient();
+    const oldId = await withData(s);
+    const del = s.core.app_delete({ name: "demo" });
+    await Bun.sleep(20);
+    await s.core.deleteApp("demo");
+    await s.core.app_create({ name: "demo", title: "Demo", open: false });
+    const newId = (await s.core.list())[0]?.id as string;
+    expect(newId).not.toBe(oldId);
+    s.core.answerConfirm((confirmEvent(s) as { id: number }).id, true);
+    expect(await del).toEqual({ deleted: false });
+    expect(fs.existsSync(s.dir("demo"))).toBe(true);
+    expect((await s.core.list())[0]?.id).toBe(newId);
+  });
+
+  test("a failed move to the Trash puts everything back: folder, data, registry, port", async () => {
+    for (const failing of ["data", "app"]) {
+      const root = await mkdtemp(join(tmpdir(), "magic-trashfail-"));
+      cleanup.push(() => rm(root, { recursive: true, force: true }));
+      const p = { appsDir: join(root, "apps"), dataDir: join(root, "data"), libDir: join(root, "lib") };
+      let broken = false;
+      const s = await setup({
+        ...p,
+        extra: {
+          rename: async (from, to) => {
+            if (broken && to.endsWith(`/${failing}`)) throw new Error("disk full");
+            fs.renameSync(from, to);
+          },
+        },
+      });
+      const id = await withData(s);
+      broken = true;
+      const del = s.core.deleteApp("demo");
+      await expect(del).rejects.toBeInstanceOf(ToolError);
+      expect(fs.existsSync(join(s.dir("demo"), "app.json"))).toBe(true);
+      expect(await Bun.file(join(p.dataDir, "apps", id, "user.db")).text()).toBe("rows");
+      expect(fs.existsSync(join(root, "trash")) ? fs.readdirSync(join(root, "trash")) : []).toEqual([]);
+      expect((await s.core.list()).map((a) => a.name)).toEqual(["demo"]);
+      expect(Object.keys(JSON.parse(await Bun.file(join(p.dataDir, "registry.json")).text()).apps)).toEqual([
+        "demo",
+      ]);
+      expect((await fetch(await s.url("demo"))).status).toBe(200);
+      expect(s.events.some((e) => e.event === "app.deleted")).toBe(false);
+    }
   });
 
   test("a confirmed delete trashes folder and data, drops registry, port and hub state, and tells the host", async () => {
@@ -1107,12 +1241,17 @@ describe("deleting an app", () => {
     expect(tail[1]).toEqual({ event: "apps.changed", apps: [] });
     await expect(s.core.app_read({ name: "demo" })).rejects.toBeInstanceOf(ToolError);
     await expect(s.core.app_logs({ name: "demo" })).rejects.toBeInstanceOf(ToolError);
+    await until(() => rt.ws.readyState === WebSocket.CLOSED);
+    expect(rt.ws.readyState).toBe(WebSocket.CLOSED);
+    // Nothing of the old app is left: a new app under the name is closed and has no logs.
+    await s.core.app_create({ name: "demo", title: "Demo", open: false });
+    expect((await s.core.list())[0]?.open).toBe(false);
+    expect((await s.core.app_logs({ name: "demo" })).entries).toEqual([]);
   });
 
   test("deleting while a write is in flight waits for the write", async () => {
     const s = await setup();
     const rt = await open(s);
-    const id = (await s.core.list())[0]?.id as string;
     rt.attempt = "silent";
     let release = () => {};
     rt.onTry = (id) => {
@@ -1130,7 +1269,6 @@ describe("deleting an app", () => {
     expect(fs.existsSync(s.dir("demo"))).toBe(false);
     const [folder] = fs.readdirSync(trash(s));
     expect(fs.existsSync(join(trash(s), folder as string, "app", "a.ts"))).toBe(true);
-    expect(id).toBeTruthy();
   });
 
   test("recreating the name gives a new id and empty data; a second trashing of the name gets a suffix", async () => {
@@ -1141,6 +1279,8 @@ describe("deleting an app", () => {
     const id2 = (await s.core.list())[0]?.id as string;
     expect(id2).not.toBe(id1);
     expect(fs.existsSync(join(s.p.dataDir, "apps", id2))).toBe(false);
+    // Data a name-keyed path would hold: the new app must not see it.
+    dataStores.set(join(s.p.dataDir, "apps", "demo"), { seq: 9, docs: new Map([["n/old", 1]]), log: [] });
     const a = await s.connect("demo");
     a.send({ t: "data.sync", since: 0 });
     await Bun.sleep(100);

@@ -64,6 +64,8 @@ async function main(): Promise<void> {
         await core.deleteApp(req.params.name);
         return null;
       case "confirm.answer":
+        if (typeof req.params.ok !== "boolean" || !Number.isInteger(req.params.id))
+          throw new Error("confirm.answer needs an integer id and a boolean ok");
         core.answerConfirm(req.params.id, req.params.ok);
         return null;
       case "shutdown":
