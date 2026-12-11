@@ -16,6 +16,7 @@ import { z } from "zod";
 import {
   type BridgeHello,
   type BridgeWelcome,
+  type ChangeResult,
   type CoreOps,
   LIB_FILES,
   type LoadResult,
@@ -31,7 +32,7 @@ const HELLO_TIMEOUT_MS = 5000;
 const HELLO_MAX_BYTES = 4096;
 
 const str = z.string();
-const fileWrite = z.object({ path: str, content: str });
+const fileWrite = z.object({ path: str, content: str, encoding: z.enum(["utf8", "base64"]).optional() });
 const name = z.object({ name: str });
 const SCHEMAS: Record<ToolName, z.ZodType> = {
   app_list: z.object({}),
@@ -54,6 +55,9 @@ const SCHEMAS: Record<ToolName, z.ZodType> = {
   app_logs: z.object({ name: str, after: z.number().int().optional(), limit: z.number().int().optional() }),
   app_open: name,
   app_revert: z.object({ name: str, rev: str }),
+  app_history: z.object({ name: str, limit: z.number().int().optional() }),
+  app_eval: z.object({ name: str, js: str }),
+  app_delete: name,
 };
 
 function renderLoad(r: LoadResult): string {
@@ -69,19 +73,40 @@ function renderLoad(r: LoadResult): string {
   return lines.join("\n");
 }
 
+function renderChange(r: ChangeResult): string {
+  const head = r.saved
+    ? r.verified
+      ? "saved and swapped in"
+      : "saved (not tried: no window shows the app)"
+    : "not saved: the app keeps its previous version";
+  const failed = r.checks.filter((c) => !c.ok);
+  const checks =
+    r.checks.length === 0
+      ? []
+      : [
+          `checks: ${r.checks.length - failed.length}/${r.checks.length} passed`,
+          ...failed.map((c) => `- ${c.name}: ${c.message ?? "failed"}`),
+        ];
+  return [head, ...checks, renderLoad(r)].join("\n");
+}
+
 const RENDER: { [K in ToolName]: (r: ToolResults[K]) => string } = {
   app_list: (r) =>
     r.apps.map((a) => `${a.name} — ${a.title} (${a.open ? "open" : "closed"}, ${a.rev})`).join("\n"),
-  app_create: renderLoad,
+  app_create: renderChange,
   app_read: (r) =>
     r.files
       .map((f) => (f.content === undefined ? `${f.path} (${f.bytes})` : `=== ${f.path} ===\n${f.content}`))
       .join("\n"),
-  app_write: (r) => (r.saved ? renderLoad(r) : `not saved\n${renderLoad(r)}`),
+  app_write: renderChange,
   app_snapshot: (r) => (r.open && r.snapshot !== undefined ? r.snapshot : "not open"),
   app_logs: (r) => r.entries.map((e) => `#${e.seq} ${e.level} ${e.text}`).join("\n"),
   app_open: renderLoad,
-  app_revert: renderLoad,
+  app_revert: renderChange,
+  app_history: (r) =>
+    r.entries.map((e) => `${e.rev} ${new Date(e.ts).toISOString().slice(0, 16)} ${e.message}`).join("\n"),
+  app_eval: (r) => (!r.open ? "not open" : r.ok ? (r.value ?? "undefined") : `error: ${r.error}`),
+  app_delete: (r) => (r.deleted ? "deleted (moved to the Trash)" : "not deleted: the user declined"),
 };
 
 type ToolReply = {

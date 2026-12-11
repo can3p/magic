@@ -131,9 +131,14 @@ export class AppStore {
       return this.read(name, path);
     };
     const fileOk = (path: string, content?: string): boolean => {
-      if (!isAppPath(path)) return (bad(path, `invalid path "${path}"`), false);
-      if (content !== undefined && byteLength(content) > MAX_FILE_BYTES)
-        return (bad(path, `${path} is larger than ${MAX_FILE_BYTES} bytes`), false);
+      if (!isAppPath(path)) {
+        bad(path, `invalid path "${path}"`);
+        return false;
+      }
+      if (content !== undefined && byteLength(content) > MAX_FILE_BYTES) {
+        bad(path, `${path} is larger than ${MAX_FILE_BYTES} bytes`);
+        return false;
+      }
       return true;
     };
 

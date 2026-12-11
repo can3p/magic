@@ -11,6 +11,8 @@ const app = (name: string, open: boolean): AppSummary => ({
   window: { width: 1, height: 1 },
   open,
   rev: "abc",
+  id: name,
+  pins: { spotlight: true },
 });
 
 const labels = (m: ReturnType<typeof buildMenu>) => m.map((i) => (i.type === "divider" ? "-" : i.label));

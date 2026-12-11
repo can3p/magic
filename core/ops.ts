@@ -5,6 +5,7 @@ import {
   appOrigin,
   type CoreEvent,
   type CoreOps,
+  DEFAULT_PINS,
   DEFAULT_WINDOW,
   type Frame,
   isAppName,
@@ -46,11 +47,22 @@ export function createOps(deps: OpsDeps): Core {
   const readyTimeout = deps.readyTimeoutMs ?? READY_TIMEOUT_MS;
   const hub = new Hub(deps.snapshotTimeoutMs);
   const store = new AppStore(paths.appsDir);
-  let registry: Registry = { version: 1, apps: {} };
+  let registry: Registry = { version: 2, apps: {} };
   const servers = new Map<string, AppServer>();
   const locks = new Map<string, Promise<unknown>>();
 
   const save = () => saveRegistry(paths.registry, registry);
+  const newEntry = (port: number): Registry["apps"][string] => ({
+    id: Buffer.from(crypto.getRandomValues(new Uint8Array(8))).toString("hex"),
+    port,
+    createdAt: new Date().toISOString(),
+    pins: { ...DEFAULT_PINS },
+  });
+  // M2 stubs (task B): replaced by the shadow → commit flow.
+  const unverified = { verified: false, checks: [] };
+  const notYet = async (): Promise<never> => {
+    throw new ToolError("not implemented yet");
+  };
 
   async function summary(name: string): Promise<AppSummary> {
     const reg = registry.apps[name] as Registry["apps"][string];
@@ -58,6 +70,7 @@ export function createOps(deps: OpsDeps): Core {
     const w = json.window ?? {};
     return {
       name,
+      id: reg.id,
       title: json.title,
       ...(json.description !== undefined && { description: json.description }),
       port: reg.port,
@@ -71,6 +84,7 @@ export function createOps(deps: OpsDeps): Core {
       ...(reg.frame && { frame: reg.frame }),
       open: hub.isOpen(name),
       rev: shortRev(await store.head(name)),
+      pins: reg.pins,
     };
   }
 
@@ -205,11 +219,18 @@ export function createOps(deps: OpsDeps): Core {
         );
         const server = listen(name);
         servers.set(name, server);
-        registry.apps[name] = { port: server.port, createdAt: new Date().toISOString() };
+        registry.apps[name] = newEntry(server.port);
         await save();
         await changed();
-        if (input.open === false) return { rev: shortRev(await store.head(name)), open: false, errors: [] };
-        return showWindow(name);
+        if (input.open === false)
+          return {
+            rev: shortRev(await store.head(name)),
+            open: false,
+            errors: [],
+            saved: true,
+            ...unverified,
+          };
+        return { saved: true, ...unverified, ...(await showWindow(name)) };
       });
     },
 
@@ -232,9 +253,9 @@ export function createOps(deps: OpsDeps): Core {
         const outcome = await store.write(input.name, input, input.message?.trim() || "Update");
         if (!outcome.ok) {
           const rev = shortRev(await store.head(input.name));
-          return { saved: false, rev, open: hub.isOpen(input.name), errors: outcome.errors };
+          return { saved: false, ...unverified, rev, open: hub.isOpen(input.name), errors: outcome.errors };
         }
-        return { saved: true, ...(await reload(input.name, outcome.rev)) };
+        return { saved: true, ...unverified, ...(await reload(input.name, outcome.rev)) };
       });
     },
 
@@ -258,9 +279,13 @@ export function createOps(deps: OpsDeps): Core {
       requireApp(input.name);
       return locked(input.name, async () => {
         const { rev } = await store.revert(input.name, input.rev);
-        return reload(input.name, rev);
+        return { saved: true, ...unverified, ...(await reload(input.name, rev)) };
       });
     },
+
+    app_history: notYet,
+    app_eval: notYet,
+    app_delete: notYet,
   };
 
   return {
@@ -296,7 +321,7 @@ export function createOps(deps: OpsDeps): Core {
           }
           const server = listen(name);
           servers.set(name, server);
-          registry.apps[name] = { port: server.port, createdAt: new Date().toISOString() };
+          registry.apps[name] = newEntry(server.port);
           console.error(`adopted app ${name} on port ${server.port}`);
         }
       }

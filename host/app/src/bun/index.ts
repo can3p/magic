@@ -176,7 +176,7 @@ function openAppWindow(app: AppSummary) {
   const win = new BrowserWindow({ title: app.title, html: "<body></body>", frame });
   const view = new BrowserView({
     windowId: win.id,
-    partition: partition(app.name),
+    partition: partition(app.id),
     url: app.url,
     frame: { x: 0, y: 0, width: frame.width, height: frame.height },
     autoResize: true,

@@ -75,6 +75,7 @@ async function setup(env?: { appsDir: string; dataDir: string; libDir: string })
       registry: join(p.dataDir, "registry.json"),
       socket: join(p.dataDir, "core.sock"),
       token: join(p.dataDir, "core.token"),
+      trashDir: join(p.dataDir, "..", "trash"),
     },
     emit: (e) => {
       events.push(e);

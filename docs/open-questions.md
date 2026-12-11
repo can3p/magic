@@ -39,11 +39,6 @@ Each has a recommendation, so the owner can reply "as recommended".
   runtime and SDK as they are, but every capability needs a browser fallback or a "not available"
   state. *Recommended:* yes, in M4, limited to apps whose capabilities are only bundled data and public
   `net` hosts.
-- **Q17. The API apps use to write user data.** Raw SQL is the most flexible, but arbitrary SQL writes
-  are very hard to sync later. SDK **collections** (documents with stable ids, and a change feed the
-  core records) can be synced to another Mac or shared with friends without rewriting the app.
-  *Recommended:* user data is written through SDK collections; SQL is read-only (over bundled datasets
-  and views of the collections). Needed before M2, because every app built after that depends on it.
 - **Q18. Identity.** Bundles need a signer, and collaboration needs people. Options: a key per install,
   or a personal key (in iCloud Keychain, so your Macs share it) with a key per device under it.
   *Recommended:* a personal key with device keys, created on first launch with no account; friends are
@@ -53,10 +48,3 @@ Each has a recommendation, so the owner can reply "as recommended".
   Drive/Dropbox, no infrastructure but slow). *Recommended:* one open-source, end-to-end-encrypted relay
   you can self-host, with a default instance; LAN discovery for games in the same room; a cloud folder
   for syncing your own devices. Decide before M9.
-- **Q20. Where app SQL runs.** Apps read bundled datasets and their user data with SQL (Q17). It can run
-  in the core (`bun:sqlite`, one read-only connection per app) or in the page (SQLite compiled to
-  WebAssembly, fed the datasets and a mirror of the collections). In the core it is faster and holds less
-  memory, but app-supplied SQL runs in the privileged process and has to be fenced (`ATTACH` can open any
-  file, and `bun:sqlite` has no authorizer). In the page it is sandboxed like the rest of the app, can't
-  block the core, and is what the static web export needs anyway (Q16), at the cost of about 1 MB of wasm
-  and a copy of the data per window. *Recommended:* in the page. Needed before M2.

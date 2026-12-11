@@ -204,7 +204,7 @@ friends, a multiplayer game, a family shopping list, a trip planned together, an
 your Macs.
 
 - **Two primitives, as one driver** (`collab`):
-  - **Shared documents.** User-data collections (Q17) marked as shared are synced as CRDTs
+  - **Shared documents.** User-data collections marked as shared are synced as CRDTs
     (Automerge or Yjs), so edits merge offline and without conflicts. This covers notes, lists and
     planners.
   - **Rooms.** Presence plus low-latency messages and a small shared state, for games and live
@@ -225,7 +225,7 @@ your Macs.
 
 **Seams kept from the start, so M9 is an addition, not a rewrite:**
 
-1. User data is written through SDK collections with stable ids and a recorded change feed (Q17), never
+1. User data is written through SDK collections with stable ids and a recorded change feed, never
    arbitrary SQL writes.
 2. Every install has an identity key from M4 (Q18), and every app has a stable id and signer.
 3. Bundles are self-contained, so an invite can carry one.

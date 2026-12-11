@@ -277,7 +277,19 @@ export function install(env: Env): Connection {
     });
   });
 
-  const magic: RuntimeGlobal = { reportError, state: makeState(win.localStorage) };
+  // M2 stubs (task D): the real data transport, shadow mode and swap disposal.
+  const magic: RuntimeGlobal = {
+    reportError,
+    state: makeState(win.localStorage),
+    data: {
+      ready: Promise.resolve(),
+      current: () => ({ seq: 0, docs: [] }),
+      subscribe: () => () => {},
+      write: () => Promise.reject(new Error("user data is not implemented yet")),
+    },
+    shadow: false,
+    onDispose: () => {},
+  };
   (win as unknown as { __magic: RuntimeGlobal }).__magic = magic;
 
   // ready: after load, then two animation frames (or a short timeout where frames do not run).
