@@ -8,7 +8,7 @@ list your apps; opening one gives it its own window.
 ## Try it
 
 1. Click the Magic item in the menu bar. *You see:* the version line ("Magic 0.2.1") first, then the update
-   status and at most one update item (none while Magic is checking or downloading; "Restart to Update to
+   status if there is one, and at most one update item (none while Magic is checking or downloading; "Restart to Update to
    0.2.2…" with an explanation line when an update is ready), "Open launcher", your apps ("● Title (open)" or
    "○ Title"), "Delete Title…" for each app, "Connect an agent…" and "Quit Magic". The Magic menu next to the Apple menu holds About Magic,
    Check for Updates…, Connect an agent…, Open Launcher and Quit Magic.

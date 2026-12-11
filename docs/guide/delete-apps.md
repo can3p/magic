@@ -19,8 +19,8 @@ put it back.
 5. To get it back by hand: copy the contents of that folder's `app/` into `~/Magic/apps/<name>` and restart
    Magic. *You see:* the app in the list again, with its code and history. Your data does not come back by
    itself; it stays in `data/` in the Trash folder.
-6. Ask your agent to delete another app ("delete the pomodoro app"). *You see:* Magic shows the same dialog; the
-   agent's call waits for your answer. If you answer no, or don't answer within a minute, the result says
+6. Ask your agent to delete another app ("delete the pomodoro app"). *You see:* a similar dialog saying an agent asked to
+   delete the app; the agent's call waits for your answer. If you answer no, or don't answer within a minute, the result says
    `deleted: false`.
 7. Make a new app with the name you deleted. *You see:* an empty app: none of the old data appears.
 

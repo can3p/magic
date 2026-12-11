@@ -26,11 +26,12 @@ command: a brew-installed copy is equally ad-hoc signed and quarantined.
 
 ## Try a pull request's build
 
-Every pull request to main builds its own Magic on a Mac runner, so you can try a change before it is released.
+Every pull request to main that changes Magic's code (host, core, runtime, SDK, CLI or dependencies) builds its
+own Magic on a Mac runner, so you can try a change before it is released.
 The test build replaces the installed Magic, with the same apps and data, and it never updates itself.
 
 1. Open the pull request on GitHub and choose Checks, then PR build, then Summary. Under Artifacts, download
-   `Magic-<version>.dmg` (you need GitHub access to the repository). *You see:* a zip, and inside it the disk
+   `Magic-<version>.dmg` (you need GitHub access to the repository; it is kept 7 days). *You see:* a zip, and inside it the disk
    image named after the version, for example `Magic-0.0.0-pr12.5.dmg`.
 2. Unzip it and open the disk image, then drag Magic onto the Applications shortcut. *You see:* Magic in
    Applications, replaced. Your apps in `~/Magic/apps` and Magic's data in `~/Library/Application Support/Magic`
