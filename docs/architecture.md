@@ -1,8 +1,8 @@
 # Architecture
 
 How Magic is built, as it is now. What it should become is in [the brief](brief.md); what's next is in
-[the plan](implementation-plan.md). M1 is adding the host, core, runtime and SDK; their
-contracts are fixed in `core/contracts.ts` and described under [Processes and contracts](#processes-and-contracts).
+[the plan](implementation-plan.md). The host, core, runtime, SDK and CLI talk through the
+contracts in `core/contracts.ts`, described under [Processes and contracts](#processes-and-contracts).
 
 ## Desktop shell
 
@@ -11,12 +11,21 @@ The host is [Electrobun](https://electrobun.dev) 2.x: a Bun main process on the 
 signing. Its SDK and build tools come through Hutch (`hutch electrobun build`), not npm, so the Electrobun project
 lives in `host/app/`, which `tsc` skips; host logic that can run without Electrobun sits beside it in
 `host/` and is tested on Linux. Chosen over Swift +
-Sparkle to keep one language (spike S0, M1).
+Sparkle to keep one language, after a spike on a macOS runner (`docs/archive/history/m1.md`).
 
 Electrobun can't register a custom URL scheme that answers dynamically, so apps are not `app://` origins.
 The core serves each app on a loopback port of its own (`http://127.0.0.1:<port>/`), which makes each app
-its own origin, and each app window gets its own storage partition. Builds are ad-hoc signed until there
-is an Apple Developer ID (Q3).
+its own origin, and each app window gets its own storage partition (a `BrowserWindow` holding one
+`BrowserView` with `partition: "persist:<name>"`).
+
+Builds are ad-hoc signed until there is an Apple Developer ID (Q3). Current macOS calls a downloaded
+ad-hoc build "damaged" and offers no Open Anyway, so the install guide has a Terminal step that removes the
+quarantine flag. Updates the app downloads itself carry no quarantine flag and need nothing.
+
+`getFrame()` and move/resize events report a window's outer frame, but a new `BrowserWindow` takes its
+height as content height; the host measures the title bar once per session and subtracts it, so windows
+reopen where they were left (`host/placement.ts`). The updater, app menu, menu bar menu and launcher
+footer all render one model of the update state (`host/update-state.ts`).
 
 ## Processes and contracts
 
@@ -64,7 +73,7 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
   window to reload, waits up to 8 s for `ready`, and returns the rev, the page's errors and a snapshot.
   If no window shows the app it returns `open: false` without a snapshot rather than opening one.
 - **Not yet.** No permissions or CSP (M3): an app page can still `fetch` another app's port, and any local
-  process can reach the ports. Apps have nothing privileged to reach in M1.
+  process can reach the ports. Apps have nothing privileged to reach yet.
 
 ## Toolchain
 
@@ -77,13 +86,15 @@ it from there.
 
 | Path | Holds |
 |---|---|
-| `host/` `core/` `runtime/` `sdk/` `cli/` | Product code, arriving in M1. Each has a README saying what goes there; `core/contracts.ts` holds the contracts between them. |
+| `host/` `core/` `runtime/` `sdk/` `cli/` | Product code. Each has a README saying what is there; `core/contracts.ts` holds the contracts between them. |
+| `tests/integration/` | The agent loop end to end: a real core, `magic mcp` and Playwright windows. |
+| `packaging/homebrew/` | The Homebrew cask the release fills in and pushes to the tap. |
 | `examples/` `fixtures/` `evals/` | Reference apps, fake servers and devices, eval prompts. |
 | `docs/` | Brief, plan, open questions, scenarios, this file, `testing.md`, `features.md`, `guide/`, `archive/`. |
 | `website/` | The site generator (`build.ts`), its page template and assets. |
 | `tools/` | Quiet runner (`qrun.ts`), docs checks (`docs-check.ts`), subagent prompt builder (`task-prompt.ts`). |
 | `.claude/` | Skills, the SessionStart hook (`bun install` in cloud sessions) and settings. |
-| `.github/workflows/` | CI, Pages and Release. |
+| `.github/workflows/` | CI, Pages, Release and the macOS host check. |
 
 ## Website
 
@@ -97,7 +108,8 @@ points at `releases/latest`, which skips prereleases.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | PRs, pushes to `main` | `bun run check-q` on Ubuntu, Bun's install cache keyed on `bun.lock`. Logs uploaded on failure. |
+| `ci.yml` | PRs, pushes to `main` | `bun run check-q` on Ubuntu with Playwright WebKit for the integration tests (`MAGIC_IT_BROWSER=webkit`); Bun's and Playwright's caches keyed on `bun.lock`. Logs uploaded on failure. |
+| `host-mac.yml` | PRs that touch `host/`, or by hand | Builds the app as 0.0.1 and 0.0.2 on macOS, installs 0.0.1 with a seeded app and checks the core, launcher, an app window and its runtime, window frames across two reopens, `magic mcp` and the `.mcpb` launcher against the installed app, and the update to 0.0.2 from a local feed laid out like `latest/download`. It prints the host's reports to the job log (artifacts can't be read from every session). The only check of the Electrobun code. |
 | `pages.yml` | pushes to `main` | Builds the site and deploys it to GitHub Pages. |
 | `release.yml` | a published release | Publishing a release in GitHub's UI (tag `vX.Y.Z`) builds that tag on macOS (stable channel, ad-hoc signed) and attaches `Magic.dmg` plus every updater artifact under flat names (not Electrobun's own dmg), which `latest/download` serves as the update feed. It fills the Homebrew cask (`packaging/homebrew/`) and pushes it to the tap `can3p/homebrew-magic` when the `HOMEBREW_TAP_TOKEN` secret is set and appends install steps to the release notes. No per-merge canary: the free plan's macOS minutes don't cover it (Q9). |
 

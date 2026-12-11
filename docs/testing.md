@@ -36,3 +36,9 @@ than reading it. With `CI=true` the whole log of a failing step is printed too. 
 - A test must fail when the behavior it names breaks. Verify that once per change with a mutation: break
   the code, watch the test fail, restore it.
 - Tests that need files write them to a fresh `mkdtemp` directory, never into the repo.
+- `tests/integration/` drives the whole agent loop through a real MCP client and `magic mcp`, with
+  Playwright pages playing the host. It runs inside `check-q`: WebKit in CI, Chromium where WebKit isn't
+  installed (`MAGIC_IT_BROWSER` picks).
+- Code that only runs inside Electrobun (`host/app/`) can't run on Linux: keep its logic in tested
+  `host/*.ts` modules and prove the rest with `host-mac.yml`, which records raw values (frames, versions,
+  errors) in its report, so a failure says why without another run.

@@ -9,7 +9,7 @@ Each has a recommendation, so the owner can reply "as recommended".
   after M5, by who asks.
 - **Q3. Apple Developer ID.** Signing and notarization are needed for a no-friction install. There is
   no account yet, so builds are ad-hoc signed. Current macOS calls a downloaded ad-hoc build "damaged"
-  (no Open Anyway), so installing needs a Terminal command (`xattr -dr com.apple.quarantine`), found at M1's C1.
+  (no Open Anyway), so installing needs a Terminal command (`xattr -dr com.apple.quarantine`).
   Whose name goes on the account, and when? Decide before a public launch.
 - **Q7. License and openness.** Open source core? License? Matters for the public marketplace and for
   contributors.
