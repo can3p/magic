@@ -403,7 +403,7 @@ export type DataTransport = {
 export type CheckContext = {
   /** Wait until `text` appears in the snapshot. */
   see(text: string): Promise<void>;
-  /** Click the button, link or checkbox with this accessible name. */
+  /** Click the button, link, tab or checkbox with this accessible name. */
   click(name: string): Promise<void>;
   /** Type into the field labelled `label` (replacing its value), firing input events. */
   type(label: string, text: string): Promise<void>;
@@ -470,7 +470,15 @@ export type CoreToRuntime =
  *   checkbox "Done" checked
  *   list (3)
  *     listitem "Buy milk"
- * Hidden nodes are skipped; text is collapsed; the whole is cut to SNAPSHOT_MAX_CHARS with a final
+ *   tablist
+ *     tab "Trips" selected
+ *   tabpanel "Trips"
+ *   dialog "New trip" modal
+ *   table "Stops"
+ *     columnheader "City | Country | Days"
+ *     row "Lisbon | Portugal | 2"
+ * A table row is one line, its cells joined by ` | `; a row holding controls prints as `row` with one
+ * `cell` line per cell beneath it. Hidden nodes are skipped; text is collapsed; the whole is cut to SNAPSHOT_MAX_CHARS with a final
  * `… (cut)` line.
  */
 export const SNAPSHOT_FORMAT = "a11y-text-v1";
