@@ -163,7 +163,8 @@ it from there.
 | `host/` `core/` `runtime/` `sdk/` `cli/` | Product code. Each has a README saying what is there; `core/contracts.ts` holds the contracts between them. |
 | `tests/integration/` | The agent loop end to end: a real core, `magic mcp` and Playwright windows. |
 | `packaging/homebrew/` | The Homebrew cask the release fills in and pushes to the tap. |
-| `examples/` `fixtures/` `evals/` | Reference apps, fake servers and devices, eval prompts. |
+| `examples/` `fixtures/` | Reference apps; fake servers, devices and datasets. |
+| `evals/` | The eval harness (`bun run eval`): prompts run by an agent (Claude Code by default) against a real core, each checked and recorded. |
 | `docs/` | Brief, plan, open questions, scenarios, this file, `testing.md`, `features.md`, `guide/`, `archive/`. |
 | `website/` | The site generator (`build.ts`), its page template and assets. |
 | `tools/` | Quiet runner (`qrun.ts`), docs checks (`docs-check.ts`), subagent prompt builder (`task-prompt.ts`). |
