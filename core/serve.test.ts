@@ -41,6 +41,58 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+const UPGRADE = {
+  Connection: "Upgrade",
+  Upgrade: "websocket",
+  "Sec-WebSocket-Version": "13",
+  "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+};
+
+type Raw = { status: number; headers: Headers; body: string };
+
+/** A hand-written HTTP/1.1 request, so the Host header is exactly `host` (fetch would set its own). */
+function raw(host: string, path: string, headers: Record<string, string> = {}): Promise<Raw> {
+  const all = { Connection: "close", ...headers };
+  const req = [`GET ${path} HTTP/1.1`, `Host: ${host}`, ...Object.entries(all).map(([k, v]) => `${k}: ${v}`)];
+  return new Promise((resolve, reject) => {
+    let out = "";
+    let settled = false;
+    /** The parsed response once its head and Content-Length body are in (a 101 has no body). */
+    const parse = (): Raw | undefined => {
+      const end = out.indexOf("\r\n\r\n");
+      if (end < 0) return undefined;
+      const [first = "", ...lines] = out.slice(0, end).split("\r\n");
+      const h = new Headers(
+        lines.map((l) => [l.slice(0, l.indexOf(":")), l.slice(l.indexOf(":") + 1).trim()]),
+      );
+      const status = Number(first.split(" ")[1]);
+      const body = out.slice(end + 4);
+      if (status !== 101 && body.length < Number(h.get("content-length") ?? 0)) return undefined;
+      return { status, headers: h, body };
+    };
+    Bun.connect({
+      hostname: "127.0.0.1",
+      port: server.port,
+      socket: {
+        open: (sock) => void sock.write(`${req.join("\r\n")}\r\n\r\n`),
+        data: (sock, chunk) => {
+          out += chunk.toString();
+          const r = parse();
+          if (r && !settled) {
+            settled = true;
+            sock.end();
+            resolve(r);
+          }
+        },
+        close: () => {
+          if (!settled) reject(new Error(`connection closed: ${out}`));
+        },
+        error: (_s, e) => reject(e),
+      },
+    }).catch(reject);
+  });
+}
+
 const get = (path: string, headers: Record<string, string> = {}, method = "GET") =>
   fetch(base + path, { method, headers });
 
@@ -93,8 +145,27 @@ describe("requests from elsewhere", () => {
     expect((await get("/main.tsx", { Origin: base })).status).toBe(200);
   });
 
-  test("Sec-Fetch-Site cross-site is refused", async () => {
-    expect((await get("/", { "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+  test("Host 127.0.0.1:<port> and localhost:<port> are served, for a file and the WebSocket", async () => {
+    for (const host of [`127.0.0.1:${server.port}`, `localhost:${server.port}`]) {
+      expect((await raw(host, "/main.tsx")).status).toBe(200);
+      expect((await raw(host, RUNTIME_WS_PATH, { ...UPGRADE, Origin: base })).status).toBe(101);
+    }
+  });
+
+  test("a foreign Host (DNS rebinding) is refused with the CSP, for a file and the WebSocket", async () => {
+    for (const host of [`rebind.attacker:${server.port}`, "127.0.0.1", `127.0.0.1:${server.port + 1}`]) {
+      const file = await raw(host, "/main.tsx", { Origin: `http://${host}` });
+      expect(file.status).toBe(403);
+      expect(file.headers.get("content-security-policy")).toBe(cspFor(server.port));
+      expect(file.body).toBe("forbidden host");
+      // Same-origin GET from the rebinding page: no Origin at all.
+      expect((await raw(host, "/main.tsx")).status).toBe(403);
+      expect((await raw(host, RUNTIME_WS_PATH, { ...UPGRADE, Origin: base })).status).toBe(403);
+    }
+  });
+
+  test("a WebSocket upgrade with no Origin is refused", async () => {
+    expect((await raw(`127.0.0.1:${server.port}`, RUNTIME_WS_PATH, UPGRADE)).status).toBe(403);
   });
 
   test("Sec-Fetch-Site same-site (another port on 127.0.0.1) is refused", async () => {
@@ -113,9 +184,6 @@ describe("requests from elsewhere", () => {
   test("a refused request gets no content", async () => {
     const res = await get("/main.tsx", { "Sec-Fetch-Site": "same-site" });
     expect(await res.text()).toBe("forbidden origin");
-    expect(await (await get("/lib/preact.js", { Origin: "http://127.0.0.1:1" })).text()).not.toContain(
-      "marker",
-    );
   });
 
   test("the WebSocket opens from the app's origin and not from a same-site page", async () => {

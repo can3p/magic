@@ -1,7 +1,8 @@
 // One Bun.serve per app, on 127.0.0.1 and the app's own port: the generated index.html, the app's files
 // (TS/TSX/JSX transpiled per request), /lib/ and the runtime WebSocket. Never imports or runs app code.
 // Every response carries cspFor(port); requests from another origin or site (another app's port is the
-// same site) are refused, so one app's page can't read another's files.
+// same site), or naming a Host other than 127.0.0.1 or localhost at this port (DNS rebinding), are refused,
+// so no other page can read the app's files.
 import { realpath, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
@@ -133,6 +134,12 @@ function foreign(req: Request, port: number): boolean {
   return FOREIGN_SITES.has(req.headers.get("sec-fetch-site") ?? "");
 }
 
+/** Is the Host header this server's own? Anything else is DNS rebinding: a foreign name resolving here. */
+function ownHost(req: Request, port: number): boolean {
+  const host = req.headers.get("host");
+  return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+}
+
 /** Start the app's server on `port`; throws if the port is taken. */
 export function startAppServer(opts: AppServerOptions, port: number): AppServer {
   const { name, appDir, libDir, hub, readAppJson } = opts;
@@ -158,6 +165,7 @@ export function startAppServer(opts: AppServerOptions, port: number): AppServer 
   /** The response to `req`, without the CSP; undefined once upgraded to a WebSocket. */
   async function route(req: Request, srv: Bun.Server<{ name: string }>): Promise<Response | undefined> {
     const port = srv.port as number;
+    if (!ownHost(req, port)) return new Response("forbidden host", { status: 403 });
     if (foreign(req, port)) return new Response("forbidden origin", { status: 403 });
     const url = new URL(req.url);
     if (url.pathname === RUNTIME_WS_PATH) {
