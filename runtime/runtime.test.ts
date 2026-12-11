@@ -197,6 +197,28 @@ describe("errors", () => {
     expect(typeof errs[0]?.stack).toBe("string");
   });
 
+  test("a CSP block is a warning that names the capability way, once per blocked URL", () => {
+    const t = setup();
+    t.sock().open();
+    const violation = (uri: string, directive: string) => {
+      const ev = new t.win.Event("securitypolicyviolation");
+      Object.assign(ev, { blockedURI: uri, effectiveDirective: directive });
+      t.win.dispatchEvent(ev);
+    };
+    violation("http://127.0.0.1:8402/forecast", "connect-src");
+    violation("http://127.0.0.1:8402/forecast", "connect-src");
+    violation("https://cdn.example/x.js", "script-src-elem");
+    const logs = t
+      .sock()
+      .msgs()
+      .filter((m) => m.t === "log") as { level: string; text: string }[];
+    expect(logs.map((l) => l.level)).toEqual(["warn", "warn"]);
+    expect(logs[0]?.text).toContain("http://127.0.0.1:8402/forecast");
+    expect(logs[0]?.text).toContain('"capabilities": { "net"');
+    expect(logs[0]?.text).toContain("net.json");
+    expect(logs[1]?.text).toContain('"magic", "preact"');
+  });
+
   test("a script element failing to load is a load error", () => {
     const t = setup();
     t.sock().open();

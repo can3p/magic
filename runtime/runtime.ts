@@ -71,6 +71,19 @@ function describeError(e: unknown): { message: string; stack?: string } {
 const LOAD_FAILURE =
   /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Failed to resolve module specifier|Unable to resolve module|does not provide an export named/i;
 
+/** The warning for a CSP block: what was blocked, and the Magic way to reach it. */
+export function cspHint(directive: string, blocked: string): string {
+  const what = `Magic's sandbox blocked ${blocked || "a request"} (${directive || "CSP"}).`;
+  if (
+    directive.startsWith("connect-src") ||
+    directive.startsWith("img-src") ||
+    directive.startsWith("default-src")
+  ) {
+    return `${what} Apps reach other hosts only through capabilities: request the host in app.json ("capabilities": { "net": ["host[:port]"] }) and use net from "magic" (net.json, net.fetch, net.image); see magic://sdk.`;
+  }
+  return `${what} Only the app's own files and "magic", "preact", "preact/hooks" and "@preact/signals" load; see magic://sdk.`;
+}
+
 // ───────────────────────────── Connection ─────────────────────────────
 
 export type SocketLike = {
@@ -436,6 +449,17 @@ export function install(env: Env): Connection {
       ...(stack ? { stack } : {}),
       ts: Date.now(),
     });
+  });
+
+  // The sandbox's CSP blocked something: say how to reach it the Magic way (agents read this in app_logs).
+  const cspSeen = new Set<string>();
+  win.addEventListener("securitypolicyviolation", (ev: Event) => {
+    const e = ev as Event & { blockedURI?: string; effectiveDirective?: string; violatedDirective?: string };
+    const directive = e.effectiveDirective || e.violatedDirective || "";
+    const what = `${directive} ${e.blockedURI ?? ""}`;
+    if (cspSeen.has(what)) return;
+    cspSeen.add(what);
+    conn.send({ t: "log", level: "warn", text: cspHint(directive, e.blockedURI ?? ""), ts: Date.now() });
   });
 
   // Everything the runtime itself starts is made above or through `gen.originals`; what app code starts
