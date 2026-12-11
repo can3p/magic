@@ -145,6 +145,13 @@ The life of a grant:
 
 Decisions enter the core only from the host, on its stdin. No MCP tool and no runtime message changes a
 grant, so an agent or an app can ask but never approve. Denied items are not asked again by a request.
+A cancelled or failed Touch ID sends no decision: the item stays pending.
+
+What grants protect against: app code, and agents that reach Magic only through MCP (Claude Desktop).
+An agent with a shell runs as the user and could edit `grants.db` itself; release builds still take no
+host behaviour (CI hooks, helper paths) from the environment, so relaunching Magic changes nothing.
+The shadow flag on a call is the page's word and only keeps honest apps' checks harmless: a shadow
+runs the same code with the same grants it will have once swapped in.
 
 The life of a call:
 
