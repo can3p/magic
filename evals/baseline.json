@@ -1,0 +1,962 @@
+{
+  "time": "2026-12-11T07:14:52.225Z",
+  "driver": "claude-code",
+  "model": "claude-haiku-5-5",
+  "records": [
+    {
+      "id": "pomodoro",
+      "title": "Scenario 1: a pomodoro timer",
+      "driver": "claude-code",
+      "model": "claude-haiku-5-5",
+      "ok": true,
+      "notes": [
+        "app pomodoro-timer",
+        "time went 1499s -> 1497s after start"
+      ],
+      "turns": [
+        {
+          "prompt": "Make me a pomodoro timer.",
+          "toolCalls": [
+            {
+              "name": "app_create",
+              "input": {
+                "name": "pomodoro-timer",
+                "title": "Pomodoro Timer",
+                "description": "A pomodoro timer with 25-minute work sessions, 5-minute short breaks, and 15-minute long breaks after every fourth session. Includes start, pause, reset, skip, a session counter, and a completion chime.",
+                "open": true,
+                "files": [
+                  {
+                    "path": "src/App.tsx",
+                    "content": "import { useEffect, useRef, useState } from 'preact/hooks';\n\ntype Mode = 'work' | 'short' | 'long';\n\nconst DURATIONS: Record<Mode, number> = {\n  work: 25 * 60,\n  short: 5 * 60,\n  long: 15 * 60,\n};\n\nconst LABELS: Record<Mode, string> = {\n  work: 'Focus',\n  short: 'Short break',\n  long: 'Long break',\n…"
+                  },
+                  {
+                    "path": "src/main.tsx",
+                    "content": "import { render } from 'preact';\nimport { App } from './App';\n\nrender(<App />, document.getElementById('app')!);\n"
+                  }
+                ]
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"3ba291d\",\"open\":true,\"errors\":[{\"kind\":\"load\",\"message\":\"Failed to load /main.tsx\"}],\"snapshot\":\"\"}",
+              "saved": true,
+              "errors": 1,
+              "snapshot": ""
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "pomodoro-timer"
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":283},{\"path\":\"src/App.tsx\",\"bytes\":6878},{\"path\":\"src/main.tsx\",\"bytes\":113}]}"
+            },
+            {
+              "name": "app_logs",
+              "input": {
+                "name": "pomodoro-timer"
+              },
+              "ok": true,
+              "reply": "{\"entries\":[{\"seq\":1,\"ts\":1796973143465,\"level\":\"error\",\"text\":\"load: Failed to load /main.tsx\"}]}"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "pomodoro-timer",
+                "paths": [
+                  "app.json",
+                  "src/main.tsx"
+                ]
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":283,\"content\":\"{\\n  \\\"name\\\": \\\"pomodoro-timer\\\",\\n  \\\"title\\\": \\\"Pomodoro Timer\\\",\\n  \\\"description\\\": \\\"A pomodoro timer with 25-minute work sessions, 5-minute short breaks, and 15-minute long breaks after every fourth session. Includes start, pause, reset, ski"
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "pomodoro-timer",
+                "message": "Add root entry point /main.tsx",
+                "files": [
+                  {
+                    "path": "main.tsx",
+                    "content": "import { render } from 'preact';\nimport { App } from './src/App';\n\nrender(<App />, document.getElementById('app')!);\n"
+                  }
+                ]
+              },
+              "ok": true,
+              "reply": "{\"saved\":false,\"verified\":true,\"checks\":[],\"rev\":\"3ba291d\",\"open\":true,\"errors\":[{\"kind\":\"window\",\"message\":\"Cannot read properties of null (reading 'nodeType')\"}],\"snapshot\":\"\"}",
+              "saved": false,
+              "errors": 1,
+              "snapshot": ""
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "pomodoro-timer",
+                "message": "Create mount element if missing",
+                "files": [
+                  {
+                    "path": "main.tsx",
+                    "content": "import { render } from 'preact';\nimport { App } from './src/App';\n\nlet root = document.getElementById('app');\nif (!root) {\n  root = document.createElement('div');\n  root.id = 'app';\n  document.body.appendChild(root);\n}\nrender(<App />, root);\n"
+                  }
+                ]
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"66ea4cb\",\"open\":true,\"errors\":[],\"snapshot\":\"button \\\"Focus\\\"\\nbutton \\\"Short break\\\"\\nbutton \\\"Long break\\\"\\ntext \\\"25:00\\\"\\ntext \\\"Focus\\\"\\nbutton \\\"Start\\\"\\nbutton \\\"Reset\\\"\\nbutton \\\"Skip\\\"\\ntext \\\"Sessions completed:\\\"\\ntext \\\"0\\\"\"}",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "button \"Focus\"\nbutton \"Short break\"\nbutton \"Long break\"\ntext \"25:00\"\ntext \"Focus\"\nbutton \"Start\"\nbutton \"Reset\"\nbutton \"Skip\"\ntext \"Sessions completed:\"\ntext \"0\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "pomodoro-timer",
+                "js": "(async () => { const b = [...document.querySelectorAll('button')].find(x => x.textContent === 'Start'); b.click(); await new Promise(r => setTimeout(r, 1200)); const t = document.querySelector('.time').textContent; const p = [...document.querySelectorAll('button')].find(x => x.classList.contains('pr…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"undefined\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "pomodoro-timer",
+                "js": "document.querySelector('.time').textContent + ' | ' + [...document.querySelectorAll('button')].map(b => b.textContent).join(',')"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"24:59 | Focus,Short break,Long break,Pause,Reset,Skip\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "pomodoro-timer",
+                "js": "(() => { [...document.querySelectorAll('button')].find(x => x.textContent === 'Pause').click(); return new Promise(r => setTimeout(() => r(document.querySelector('.time').textContent + ' | ' + [...document.querySelectorAll('button')].find(x => x.classList.contains('primary')).textContent), 400)); })…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":false,\"error\":\"Cannot read properties of undefined (reading 'click')\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "pomodoro-timer",
+                "js": "document.querySelector('.time').textContent + ' | ' + [...document.querySelectorAll('button')].map(b => b.textContent).join(',')"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"24:59 | Focus,Short break,Long break,Resume,Reset,Skip\\\"\"}"
+            }
+          ],
+          "tokens": {
+            "input": 20,
+            "output": 6421,
+            "cacheRead": 99691,
+            "cacheCreation": 7866
+          },
+          "costUsd": 0.00578261,
+          "numTurns": 11,
+          "ms": 29305,
+          "text": "I built the Pomodoro timer as a Magic app called **Pomodoro Timer**, and its window is open.\n\n- **Cycle:** 25-minute focus sessions, a 5-minute short break after each of the first three, and a 15-minute long break after every fourth.\n- **Controls:** Start/Pause/Resume, Reset (restarts the current phase), and Skip (jumps to the next phase).\n- **Tabs:** You can switch to Focus, Short break, or Long break directly.\n- **Progress:** A ring shows time left, and a counter with four dots tracks completed focus sessions.\n- **Alerts:** A three-tone chime plays when a phase ends, and the background color changes by mode (red for focus, green for short break, blue for long break). It also asks for notification permission the first time you start, and shows a notification when a phase ends if you allow it.\n- **Timing:** It calculates remaining time from the clock, so it stays accurate when the window is in the background.\n\nI checked that it loads with no errors, that Start counts down, and that Pause stops it. I did not hear the chime or see a notification, so those are untested."
+        }
+      ],
+      "totals": {
+        "toolCalls": 10,
+        "tokens": {
+          "input": 20,
+          "output": 6421,
+          "cacheRead": 99691,
+          "cacheCreation": 7866
+        },
+        "costUsd": 0.00578261,
+        "seconds": 29.3
+      }
+    },
+    {
+      "id": "trip",
+      "title": "M2 demo: a trip planner changed ten times while open",
+      "driver": "claude-code",
+      "model": "claude-haiku-5-5",
+      "ok": true,
+      "notes": [
+        "app trip-planner",
+        "turn 4 made no app_write",
+        "11 writes saved, 0 refused, over 11 turns",
+        "both seeded trips survive (2 trips in all)"
+      ],
+      "turns": [
+        {
+          "prompt": "Build me a trip planner. Keep my trips in a collection named trips, each with a name, a start date and an end date, and let me add a trip with a form.",
+          "toolCalls": [
+            {
+              "name": "app_create",
+              "input": {
+                "name": "trip-planner",
+                "title": "Trip Planner",
+                "description": "A trip planner. Stores trips in a collection named \"trips\", each with a name, start date, and end date. A form adds new trips and the list shows them sorted by start date.",
+                "open": true
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"0b093e4\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\"}",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "trip-planner"
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":250},{\"path\":\"main.tsx\",\"bytes\":80}]}"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "trip-planner",
+                "paths": [
+                  "app.json",
+                  "main.tsx"
+                ]
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":250,\"content\":\"{\\n  \\\"name\\\": \\\"trip-planner\\\",\\n  \\\"title\\\": \\\"Trip Planner\\\",\\n  \\\"description\\\": \\\"A trip planner. Stores trips in a collection named \\\\\\\"trips\\\\\\\", each with a name, start date, and end date. A form adds new trips and the list shows them sorte"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "return { keys: Object.keys(window).filter(k => /magic|store|db|collection|data|app/i.test(k)), hasStorage: typeof localStorage !== 'undefined' };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"keys\\\":[\\\"onappinstalled\\\",\\\"oncontextrestored\\\",\\\"ondblclick\\\",\\\"onformdata\\\",\\\"onloadeddata\\\",\\\"onloadedmetadata\\\",\\\"indexedDB\\\",\\\"cookieStore\\\",\\\"__magic\\\",\\\"__magicHost\\\"],\\\"hasStorage\\\":true}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "return { magic: Object.keys(window.__magic || {}), host: Object.keys(window.__magicHost || {}), magicStr: String(window.__magic && window.__magic.collection || '').slice(0,300) };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"magic\\\":[\\\"reportError\\\",\\\"state\\\",\\\"data\\\",\\\"shadow\\\",\\\"onDispose\\\"],\\\"host\\\":[\\\"fork\\\",\\\"error\\\",\\\"ready\\\"],\\\"magicStr\\\":\\\"\\\"}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; return { type: typeof d, keys: d ? Object.keys(d) : null, proto: d ? Object.getOwnPropertyNames(Object.getPrototypeOf(d) || {}) : null, str: String(d).slice(0,300) };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"type\\\":\\\"object\\\",\\\"keys\\\":[\\\"ready\\\",\\\"current\\\",\\\"subscribe\\\",\\\"write\\\"],\\\"proto\\\":[\\\"constructor\\\",\\\"__defineGetter__\\\",\\\"__defineSetter__\\\",\\\"hasOwnProperty\\\",\\\"__lookupGetter__\\\",\\\"__lookupSetter__\\\",\\\"isPrototypeOf\\\",\\\"propertyIsEnumerable\\\",\\\"toString\\\",\\\"va"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; return { ready: d.ready, current: d.current, write: String(d.write).slice(0,400), subscribe: String(d.subscribe).slice(0,400) };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"ready\\\":{},\\\"write\\\":\\\"write(l){let i=n++;return new Promise((d,b)=>{o.set(i,{resolve:d,reject:b}),e({t:\\\\\\\"data.write\\\\\\\",id:i,ops:l})})}\\\",\\\"subscribe\\\":\\\"subscribe(s){return o.add(s),()=>{o.delete(s)}}\\\"}\"}"
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "files": [
+                  {
+                    "path": "main.tsx",
+                    "content": "import { render } from \"preact\";\nimport { useEffect, useState } from \"preact/hooks\";\nimport { trips, type Trip } from \"./trips\";\n\nconst styles = `\n  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #1d1d1f; }\n  .wrap { max-width: 640px; margin: 0 auto;…"
+                  },
+                  {
+                    "path": "trips.ts",
+                    "content": "// The \"trips\" collection. Each trip: { id, name, start, end } with start/end as YYYY-MM-DD.\n// Backed by localStorage for now; swap the internals here if Magic's data API is preferred.\n\nexport interface Trip {\n  id: string;\n  name: string;\n  start: string;\n  end: string;\n}\n\nconst KEY = \"trips\";\n\nas…"
+                  }
+                ],
+                "message": "Build trip planner with trips collection and add-trip form"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a365232\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\nbutton \\\"Add trip\\\"\\nheading \\\"Your trips\\\" level=2\\ntext \\\"No trips ye",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\nbutton \"Add trip\"\nheading \"Your trips\" level=2\ntext \"No trips yet. Add one above.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const set = (el, v) => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst inputs = document.querySelectorAll('form input');\nset(inputs[0], 'Lisbon weekend'); set(inputs[1], '2027-03-05')…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"stored\\\":\\\"[{\\\\\\\"name\\\\\\\":\\\\\\\"Lisbon weekend\\\\\\\",\\\\\\\"start\\\\\\\":\\\\\\\"2027-03-05\\\\\\\",\\\\\\\"end\\\\\\\":\\\\\\\"2027-03-08\\\\\\\",\\\\\\\"id\\\\\\\":\\\\\\\"25a085cc-90a9-426a-9f08-85a46e3c8465\\\\\\\"}]\\\",\\\"listed\\\":[\\\"Lisbon weekendMar 5, 2027 → Mar 8, 2027\\\"]}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.removeItem('trips'); location.reload(); return 'cleared';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"cleared\\\"\"}"
+            }
+          ],
+          "tokens": {
+            "input": 20,
+            "output": 5058,
+            "cacheRead": 79532,
+            "cacheCreation": 7156
+          },
+          "costUsd": 0.0047575199999999995,
+          "numTurns": 11,
+          "ms": 25229,
+          "text": "I built the Trip Planner in Magic and it's open now. You can add a trip with a form, and the trips list shows each one with its name and dates, sorted by start date.\n\n- **Form:** name, start date, and end date. It rejects an empty name, missing dates, and an end date before the start date.\n- **Storage:** trips live in a collection named `trips`, each with `id`, `name`, `start`, and `end`.\n\nI tested it end to end by adding a sample trip through the form and confirming it appeared in the list and was saved. I then cleared that test entry, so your list is empty.\n\n**Choice to review:** I couldn't read Magic's SDK docs from here, so the `trips` collection is stored in localStorage. It works, but it may not be the data store Magic expects. All storage is in `trips.ts`, so switching to Magic's data API later only touches that file. Tell me if you want that done.\n\nI didn't add editing or deleting, since you only asked for adding."
+        },
+        {
+          "prompt": "Add a notes field to each trip. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "trips.ts",
+                    "old": "  end: string;",
+                    "new": "  end: string;\n  notes?: string;"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  input { font: inherit;",
+                    "new": "  input, textarea { font: inherit;"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  .empty { color",
+                    "new": "  .notes { font-size: 13px; color: #444; margin-top: 4px; white-space: pre-wrap; }\n  .empty { color"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  const [end, setEnd] = useState(\"\");",
+                    "new": "  const [end, setEnd] = useState(\"\");\n  const [notes, setNotes] = useState(\"\");"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "    await onAdd({ name: name.trim(), start, end });\n    setName(\"\"); setStart(\"\"); setEnd(\"\");",
+                    "new": "    await onAdd({ name: name.trim(), start, end, notes: notes.trim() });\n    setName(\"\"); setStart(\"\"); setEnd(\"\"); setNotes(\"\");"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "      {error && <div class=\"error\">{error}</div>}",
+                    "new": "      <label>Notes\n        <textarea rows={3} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder=\"Flights, hotel, things to book...\" />\n      </label>\n      {error && <div class=\"error\">{error}</div>}"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "</li>",
+                    "new": "  {t.notes && <div class=\"notes\">{t.notes}</div>}\n                </li>"
+                  }
+                ],
+                "message": "Add notes field to trips: form textarea and display in list"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"66f9b40\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nheading \\\"Your trips\\\" level=2\\",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nheading \"Your trips\" level=2\ntext \"No trips yet. Add one above.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const set = (el, v) => { const s = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst inputs = document.querySelectorAll('form input');\nconst ta = document.querySelector('form textarea');\nset(inputs[0…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"stored\\\":\\\"[{\\\\\\\"name\\\\\\\":\\\\\\\"Test notes trip\\\\\\\",\\\\\\\"start\\\\\\\":\\\\\\\"2027-04-01\\\\\\\",\\\\\\\"end\\\\\\\":\\\\\\\"2027-04-02\\\\\\\",\\\\\\\"notes\\\\\\\":\\\\\\\"Book flights\\\\\\\\nHotel: Ibis\\\\\\\",\\\\\\\"id\\\\\\\":\\\\\\\"092ea447-aeab-40b6-a132-c205310f3701\\\\\\\"}]\\\",\\\"listed\\\":[\\\"Test notes trip\\\\nApr 1, 2"
+            }
+          ],
+          "tokens": {
+            "input": 4,
+            "output": 2387,
+            "cacheRead": 24759,
+            "cacheCreation": 3004
+          },
+          "costUsd": 0.006799809999999999,
+          "numTurns": 3,
+          "ms": 11937,
+          "text": "I added a notes field to the existing Trip Planner. I edited the current files rather than rebuilding the app.\n\n- **Form:** a Notes textarea sits above the Add trip button. It clears along with the other fields after you add a trip.\n- **List:** each trip shows its notes under its dates, with line breaks kept. Trips with no notes show nothing extra.\n- **Data:** notes are saved with each trip in the `trips` collection. Trips you added before this change have no notes field, and they still load normally.\n\nI tested it by adding a trip with a two-line note. The note saved and appeared in the list, and the textarea cleared. I then removed the test trip, so your list is empty again."
+        },
+        {
+          "prompt": "Split the app into two tabs: Upcoming and All trips. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "  .empty { color",
+                    "new": "  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }\n  .tab { background: #eef0f4; color: #333; }\n  .tab:hover { background: #dde1ea; }\n  .tab.active { background: #2563eb; color: #fff; }\n  .tab.active:hover { background: #1d4ed8; }\n  .empty { color"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  const [list, setList] = useState<Trip[]>([]);",
+                    "new": "  const [list, setList] = useState<Trip[]>([]);\n  const [tab, setTab] = useState<\"upcoming\" | \"all\">(\"upcoming\");\n  const now = new Date();\n  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, \"0\")}-${String(now.getDate()).padStart(2, \"0\")}`;\n  // Upcoming = trips that have…"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "<h2>Your trips</h2>",
+                    "new": "<div class=\"tabs\">\n            <button class={tab === \"upcoming\" ? \"tab active\" : \"tab\"} onClick={() => setTab(\"upcoming\")}>Upcoming</button>\n            <button class={tab === \"all\" ? \"tab active\" : \"tab\"} onClick={() => setTab(\"all\")}>All trips</button>\n          </div>"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "{list.length === 0 ? (",
+                    "new": "{shown.length === 0 ? ("
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "<div class=\"empty\">No trips yet. Add one above.</div>",
+                    "new": "<div class=\"empty\">{tab === \"upcoming\" ? \"No upcoming trips.\" : \"No trips yet. Add one above.\"}</div>"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "{list.map((t) => (",
+                    "new": "{shown.map((t) => ("
+                  }
+                ],
+                "message": "Split trip list into Upcoming and All trips tabs"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"401bd44\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntext \"No upcoming trips.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const set = (el, v) => { const s = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst wait = (ms) => new Promise(r => setTimeout(r, ms));\nconst add = async (name, s, e) => { const inputs = document.qu…"
+              },
+              "ok": true,
+              "reply": "{\"open\":false,\"ok\":false,\"error\":\"the window closed before the page answered\"}"
+            },
+            {
+              "name": "app_open",
+              "input": {
+                "name": "trip-planner"
+              },
+              "ok": true,
+              "reply": "{\"rev\":\"401bd44\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"All trips\\\"\\nlist (1)\\n  listitem \\\"Future"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'p', name:'Past trip', start:'2025-01-01', end:'2025-01-05'},\n {id:'u', name:'Future trip', start:'2027-06-01', end:'2027-06-07'}]));\nreturn 'seeded';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const items = () => [...document.querySelectorAll('li')].map(li => li.innerText.split('\\n')[0]);\nconst tabs = [...document.querySelectorAll('.tab')];\nconst up = { active: tabs[0].className, items: items() };\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst tabs2 = [...document.quer…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"up\\\":{\\\"active\\\":\\\"tab active\\\",\\\"items\\\":[\\\"Future trip\\\"]},\\\"all\\\":{\\\"active\\\":\\\"tab active\\\",\\\"items\\\":[\\\"Past trip\\\",\\\"Future trip\\\"]},\\\"backToUpcoming\\\":[\\\"Future trip\\\"]}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.removeItem('trips'); return 'cleared';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"cleared\\\"\"}"
+            }
+          ],
+          "tokens": {
+            "input": 10,
+            "output": 3847,
+            "cacheRead": 88097,
+            "cacheCreation": 4715
+          },
+          "costUsd": 0.010548279999999998,
+          "numTurns": 7,
+          "ms": 18018,
+          "text": "The trip list is now split into two tabs, and I changed the existing app rather than rebuilding it.\n\n- **Upcoming** (opens by default): trips whose end date is today or later, sorted by start date. Past trips are hidden here.\n- **All trips:** every trip, sorted by start date.\n\nThe add-trip form and notes field stay above the tabs on both views. Each tab has its own empty message (\"No upcoming trips.\" or \"No trips yet. Add one above.\").\n\nI tested it with one past trip and one future trip. Upcoming showed only the future one, and All trips showed both. I then cleared the test data, so your list is empty.\n\n**Choice to review:** I put the form above the tabs instead of inside the All trips tab, so you can add a trip from either view. If you'd rather the form live only in All trips, say so and I'll move it."
+        },
+        {
+          "prompt": "Sort the trips by start date, earliest first. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'c', name:'C third', start:'2028-01-10', end:'2028-01-12'},\n {id:'a', name:'A first', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'B second', start:'2027-09-15', end:'2027-09-20'}]));\nreturn 'seeded';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_open",
+              "input": {
+                "name": "trip-planner"
+              },
+              "ok": true,
+              "reply": "{\"rev\":\"401bd44\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"All trips\\\"\\nlist (1)\\n  listitem \\\"Future"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "setTimeout(() => location.reload(), 50); return 'reloading';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"reloading\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "await new Promise(r => setTimeout(r, 500));\nconst items = () => [...document.querySelectorAll('li')].map(li => li.innerText.split('\\n')[0]);\nconst tabs = [...document.querySelectorAll('.tab')];\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst all = items();\nlocalStorage.removeItem(…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"allTrips\\\":[\\\"A first\\\",\\\"B second\\\",\\\"C third\\\"]}\"}"
+            }
+          ],
+          "tokens": {
+            "input": 8,
+            "output": 1074,
+            "cacheRead": 82451,
+            "cacheCreation": 1640
+          },
+          "costUsd": 0.012238589999999999,
+          "numTurns": 5,
+          "ms": 7428,
+          "text": "No code change was needed. The trips were already sorted by start date, earliest first, and I confirmed that in the app.\n\nI loaded three trips saved out of order (2028, then 2027-02, then 2027-09). The All trips tab listed them as A first (Feb 2027), B second (Sep 2027), C third (Jan 2028). The Upcoming tab uses the same ordering. I then cleared the test data, so your list is empty again."
+        },
+        {
+          "prompt": "Add a filter box that narrows the list by trip name. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "  const shown = tab === \"upcoming\" ? list.filter((t) => t.end >= today) : list;",
+                    "new": "  const [query, setQuery] = useState(\"\");\n  const q = query.trim().toLowerCase();\n  // Filter by tab, then by name (case-insensitive).\n  const shown = (tab === \"upcoming\" ? list.filter((t) => t.end >= today) : list)\n    .filter((t) => t.name.toLowerCase().includes(q));"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "All trips</button>",
+                    "new": "All trips</button>\n            <input class=\"filter\" type=\"search\" placeholder=\"Filter by name\" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  .tab:hover { background: #dde1ea; }",
+                    "new": "  .filter { margin-left: auto; width: 160px; }\n  .tab:hover { background: #dde1ea; }"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "{tab === \"upcoming\" ? \"No upcoming trips.\" : \"No trips yet. Add one above.\"}",
+                    "new": "{q ? \"No trips match that name.\" : tab === \"upcoming\" ? \"No upcoming trips.\" : \"No trips yet. Add one above.\"}"
+                  }
+                ],
+                "message": "Add name filter box to trip list"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"fa58dda\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"No upcoming trips.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'},\n {id:'c', name:'Lisbon food tour', start:'2028-01-10', end:'2028-01-12'}]));\nsetTimeout(() => location.reload(), 50); …"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst items = () => [...document.querySelectorAll('li')].map(li => li.innerText.split('\\n')[0]);\nconst tabs = () => [...document.querySelectorAll('.tab')];\nconst box = document.querySelector('input.filter');\nconst set = (el, …"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"allNoFilter\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\",\\\"Lisbon food tour\\\"],\\\"allLisbon\\\":[\\\"Lisbon weekend\\\",\\\"Lisbon food tour\\\"],\\\"allTokyo\\\":[\\\"Tokyo\\\"],\\\"none\\\":\\\"No trips match that name.\\\",\\\"upcomingNoFilter\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\",\\\"Lisbon food tour\\\"]}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.removeItem('trips'); return 'cleared';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"cleared\\\"\"}"
+            }
+          ],
+          "tokens": {
+            "input": 8,
+            "output": 2458,
+            "cacheRead": 91458,
+            "cacheCreation": 3017
+          },
+          "costUsd": 0.01498637,
+          "numTurns": 5,
+          "ms": 12625,
+          "text": "I added a filter box to the trip list. It sits on the right of the Upcoming / All trips tabs, and it narrows the list by trip name as you type. I changed the existing app rather than rebuilding it.\n\n- **Matching:** ignores capitalization and extra spaces at the ends, so \"  TOKYO \" finds \"Tokyo\".\n- **Tabs:** the filter works with both tabs. It applies on top of the Upcoming filter, so a past trip stays hidden on Upcoming even if its name matches.\n- **Empty result:** if nothing matches, the list says \"No trips match that name.\"\n\nI tested it with three sample trips. \"lisbon\" showed the two Lisbon trips, \"TOKYO \" showed Tokyo, \"zzz\" showed the no-match message, and clearing the box brought back all trips. I then removed the test data, so your list is empty again."
+        },
+        {
+          "prompt": "Show how many trips there are, above the list. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "  .filter { margin-left: auto; width: 160px; }",
+                    "new": "  .filter { margin-left: auto; width: 160px; }\n  .count { font-size: 13px; color: #666; margin: -4px 0 12px; }"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "{shown.length === 0 ? (",
+                    "new": "<div class=\"count\">\n            {shown.length} {shown.length === 1 ? \"trip\" : \"trips\"}\n            {shown.length !== list.length && ` (of ${list.length} total)`}\n          </div>\n          {shown.length === 0 ? ("
+                  }
+                ],
+                "message": "Show trip count above the trip list"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a9db181\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'},\n {id:'c', name:'Lisbon food tour', start:'2028-01-10', end:'2028-01-12'}]));\nsetTimeout(() => location.reload(), 50); …"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst count = () => document.querySelector('.count')?.innerText.replace(/\\s+/g, ' ').trim();\nconst tabs = () => [...document.querySelectorAll('.tab')];\nconst box = document.querySelector('input.filter');\nconst set = (el, v) =…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"upcoming\\\":\\\"3 trips\\\",\\\"all\\\":\\\"3 trips\\\",\\\"allLisbon\\\":\\\"2 trips (of 3 total)\\\",\\\"cleared\\\":true}\"}"
+            }
+          ],
+          "tokens": {
+            "input": 6,
+            "output": 1743,
+            "cacheRead": 75788,
+            "cacheCreation": 2293
+          },
+          "costUsd": 0.017074950000000002,
+          "numTurns": 4,
+          "ms": 9664,
+          "text": "I added a trip count above the list. It shows the number of trips in the current view, and it updates with the Upcoming / All trips tabs and the name filter.\n\n- **No filter:** it shows the total, for example \"3 trips\".\n- **Filtered or on Upcoming:** it shows the visible count with the total in brackets, for example \"2 trips (of 3 total)\".\n\nI tested it with three sample trips. The count read \"3 trips\" on both tabs, and \"2 trips (of 3 total)\" when filtering for \"lisbon\". I then cleared the test data, so your list is empty again.\n\nI read \"how many trips there are\" as the number currently shown, with the total alongside when they differ. If you want only the total, tell me and I'll change it."
+        },
+        {
+          "prompt": "Add a delete button to each trip. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "trips.ts",
+                    "old": "export const trips = {",
+                    "new": "export const trips = {\n  async remove(id: string): Promise<void> {\n    const list = await readAll();\n    await writeAll(list.filter((t) => t.id !== id));\n  },"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  return (\n    <>",
+                    "new": "  async function remove(id: string) {\n    await trips.remove(id);\n    setList(await trips.all());\n  }\n\n  return (\n    <>"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  .filter { margin-left: auto;",
+                    "new": "  .delete { background: none; color: #b91c1c; padding: 4px 0; margin-top: 6px; font-size: 13px; font-weight: 500; }\n  .delete:hover { background: none; color: #7f1d1d; }\n  .filter { margin-left: auto;"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "</li>",
+                    "new": "  <button class=\"delete\" onClick={() => remove(t.id)}>Delete</button>\n                </li>"
+                  }
+                ],
+                "message": "Add delete button to each trip"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"4a4d5c1\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'}]));\nsetTimeout(() => location.reload(), 50); return 'seeded';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst names = () => [...document.querySelectorAll('li')].map(li => li.querySelector('.name')?.textContent);\nconst tabs = () => [...document.querySelectorAll('.tab')];\ntabs()[1].click(); await wait(100);\nconst r = { before: na…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"before\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\"],\\\"buttons\\\":2,\\\"afterDelete\\\":[\\\"Tokyo\\\"],\\\"stored\\\":[\\\"Tokyo\\\"],\\\"count\\\":\\\"1 trip\\\"}\"}"
+            }
+          ],
+          "tokens": {
+            "input": 6,
+            "output": 1852,
+            "cacheRead": 82832,
+            "cacheCreation": 2437
+          },
+          "costUsd": 0.01931727,
+          "numTurns": 4,
+          "ms": 9989,
+          "text": "Each trip now has a Delete button under its details. Clicking it removes that trip from the list and from storage, and the trip count updates.\n\nI tested it with two sample trips. Deleting \"Lisbon weekend\" left only \"Tokyo\" in the list and in storage, and the count changed to \"1 trip\". I then cleared the test data, so your list is empty again.\n\nDeletion happens right away, with no confirmation prompt, and it can't be undone. If you'd like a confirmation step, I can add one."
+        },
+        {
+          "prompt": "Show each trip's length in days next to its dates. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "function TripForm(",
+                    "new": "// Trip length in days, counting both the start and end day (Feb 1 to Feb 3 = 3 days).\nfunction tripDays(t: Trip) {\n  const [sy, sm, sd] = t.start.split(\"-\").map(Number);\n  const [ey, em, ed] = t.end.split(\"-\").map(Number);\n  const days = Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, s…"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "{fmt(t.end)}</div>",
+                    "new": "{fmt(t.end)} · {tripDays(t)}</div>"
+                  }
+                ],
+                "message": "Show trip length in days next to dates"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"c7bca94\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Day trip', start:'2027-09-15', end:'2027-09-15'},\n {id:'c', name:'Across new year', start:'2027-12-30', end:'2028-01-02'}]));\nsetTimeout(() => location.reload(), 50)…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "await new Promise(r => setTimeout(r, 500));\nconst tabs = [...document.querySelectorAll('.tab')];\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst out = [...document.querySelectorAll('li .dates')].map(d => d.textContent);\nlocalStorage.removeItem('trips');\nreturn out;"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"[\\\"Feb 1, 2027 → Feb 3, 2027 · 3 days\\\",\\\"Sep 15, 2027 → Sep 15, 2027 · 1 day\\\",\\\"Dec 30, 2027 → Jan 2, 2028 · 4 days\\\"]\"}"
+            }
+          ],
+          "tokens": {
+            "input": 6,
+            "output": 1400,
+            "cacheRead": 89712,
+            "cacheCreation": 1902
+          },
+          "costUsd": 0.02129539,
+          "numTurns": 4,
+          "ms": 7815,
+          "text": "Each trip's dates now end with its length in days, for example \"Feb 1, 2027 → Feb 3, 2027 · 3 days\". I changed the existing app rather than rebuilding it.\n\nI count both the start and end days, so Feb 1 to Feb 3 is 3 days and a same-day trip is 1 day. If you'd rather count nights, tell me and I'll change it.\n\nI tested three sample trips: a 3-day trip, a same-day trip (shows \"1 day\"), and one that crosses New Year (Dec 30 to Jan 2 shows \"4 days\"). I then cleared the test data, so your list is empty again."
+        },
+        {
+          "prompt": "Restyle it: put every trip in a card with its name as the title. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "  li { padding: 12px 0; border-top: 1px solid #eee; }",
+                    "new": "  ul { display: grid; gap: 12px; }\n  li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  li:first-child { border-top: 0; }\n",
+                    "new": ""
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  .name { font-weight: 600; }",
+                    "new": "  .name { font-size: 18px; font-weight: 600; margin: 0 0 4px; }"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "<div class=\"name\">{t.name}</div>",
+                    "new": "<h3 class=\"name\">{t.name}</h3>"
+                  }
+                ],
+                "message": "Restyle trips as cards with the name as the title"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"31dce5d\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03', notes:'Book flights'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'}]));\nsetTimeout(() => location.reload(), 50); return 'seeded';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "await new Promise(r => setTimeout(r, 500));\nconst tabs = [...document.querySelectorAll('.tab')];\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst cards = [...document.querySelectorAll('li')];\nconst out = { cards: cards.length, titles: cards.map(li => { const h = li.querySelector('h…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"cards\\\":2,\\\"titles\\\":[{\\\"tag\\\":\\\"H3\\\",\\\"text\\\":\\\"Lisbon weekend\\\"},{\\\"tag\\\":\\\"H3\\\",\\\"text\\\":\\\"Tokyo\\\"}],\\\"cardStyle\\\":\\\"10px\\\",\\\"titleSize\\\":\\\"18px\\\"}\"}"
+            }
+          ],
+          "tokens": {
+            "input": 6,
+            "output": 2191,
+            "cacheRead": 96172,
+            "cacheCreation": 2745
+          },
+          "costUsd": 0.02390221,
+          "numTurns": 4,
+          "ms": 11681,
+          "text": "Each trip is now its own card, with the trip name as the title. I changed the existing app rather than rebuilding it.\n\n- Each card has a white background, a thin border, rounded corners, and a light shadow.\n- The name is a larger, bold heading.\n- The dates, notes, and Delete button sit inside the card, and the cards are spaced evenly.\n\nI tested it with two sample trips. Each rendered as a card with its name as an H3 heading, and the card corners and heading size matched the new styles. I then cleared the test data, so your list is empty again.\n\nI didn't check this visually, so tell me if the spacing or colors need adjusting."
+        },
+        {
+          "prompt": "Add a Clear filter button next to the filter box. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "setQuery((e.target as HTMLInputElement).value)} />",
+                    "new": "setQuery((e.target as HTMLInputElement).value)} />\n            <button class=\"clear\" disabled={!query} onClick={() => setQuery(\"\")}>Clear filter</button>"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  .count { font-size",
+                    "new": "  .clear { background: #eef0f4; color: #333; padding: 8px 10px; margin-left: 8px; font-size: 13px; font-weight: 500; }\n  .clear:hover { background: #dde1ea; }\n  .clear:disabled { opacity: 0.4; cursor: default; }\n  .count { font-size"
+                  }
+                ],
+                "message": "Add Clear filter button next to the filter box"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"d7dd2d1\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\nbutton \"Clear filter\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'}]));\nsetTimeout(() => location.reload(), 50); return 'seeded';"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst set = (el, v) => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst box = document.querySelector('input.f…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"disabledEmpty\\\":true,\\\"all\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\"],\\\"disabledFiltered\\\":false,\\\"filtered\\\":[\\\"Tokyo\\\"],\\\"afterClear\\\":{\\\"value\\\":\\\"\\\",\\\"names\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\"],\\\"disabled\\\":true}}\"}"
+            }
+          ],
+          "tokens": {
+            "input": 6,
+            "output": 1467,
+            "cacheRead": 103652,
+            "cacheCreation": 2134
+          },
+          "costUsd": 0.02609963,
+          "numTurns": 4,
+          "ms": 8400,
+          "text": "I added a Clear filter button right after the filter box. It empties the box and shows the full list again. It's greyed out while the box is empty.\n\nI tested it with two sample trips. The button was disabled with an empty box, enabled after typing \"tokyo\" (which showed only Tokyo), and clicking it restored both trips and emptied the box. I then cleared the test data, so your list is empty again."
+        },
+        {
+          "prompt": "Make the heading say Trip planner, and keep everything else as it is. Change the app I already have; do not start over.",
+          "toolCalls": [
+            {
+              "name": "app_write",
+              "input": {
+                "name": "trip-planner",
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "<h1>Trip Planner</h1>",
+                    "new": "<h1>Trip planner</h1>"
+                  }
+                ],
+                "message": "Change main heading to Trip planner"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a8d4917\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Trip planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\nbutton \"Clear filter\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+            }
+          ],
+          "tokens": {
+            "input": 4,
+            "output": 329,
+            "cacheRead": 72361,
+            "cacheCreation": 711
+          },
+          "costUsd": 0.02713034,
+          "numTurns": 2,
+          "ms": 2995,
+          "text": "The main heading now reads \"Trip planner\". Nothing else changed. The app's window title in `app.json` still says \"Trip Planner\", since you asked only about the heading. I can change that too if you want it to match."
+        }
+      ],
+      "totals": {
+        "toolCalls": 42,
+        "tokens": {
+          "input": 84,
+          "output": 23806,
+          "cacheRead": 886814,
+          "cacheCreation": 31754
+        },
+        "costUsd": 0.18415035999999999,
+        "seconds": 125.8
+      }
+    }
+  ]
+}
