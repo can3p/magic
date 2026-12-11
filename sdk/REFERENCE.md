@@ -28,7 +28,8 @@ Every `app_write` is tried in a hidden copy first. It is kept only if it loads, 
 and the errors come back in the write's result.
 
 Kept: `store` values, collections, scroll position, focus.
-Lost: `useState` values and module-level variables or signals. Keep anything that matters in `store` or a
+Lost: `useState` values and module-level variables or signals, except values typed into fields, which are
+put back by label. Keep anything that matters in `store` or a
 collection. Start timers and listeners in `useEffect` and return a cleanup, so a swap does not leave them running.
 
 ## Collections

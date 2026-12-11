@@ -41,13 +41,13 @@ function chromiumPath(): string | undefined {
 }
 
 /** WebKit (the engine of the Mac app's windows, and the one CI installs) when it launches, else Chromium. */
-let picked: Promise<{ type: BrowserType; executablePath?: string }> | undefined;
+let picked: Promise<{ type: BrowserType; executablePath: string | undefined }> | undefined;
 const pickBrowser = () =>
   (picked ??= webkit
     .launch()
     .then(async (b) => {
       await b.close();
-      return { type: webkit };
+      return { type: webkit, executablePath: undefined };
     })
     .catch(() => ({ type: chromium, executablePath: chromiumPath() })));
 

@@ -101,8 +101,10 @@ version with a broken one. Writes to one app are serialized.
 
 Module URLs carry the version (`?v=`), and the core rewrites relative imports in what it serves to
 carry the importer's `v`, so a new `v` evaluates the app's modules afresh while `/lib/` stays one
-instance. What survives a swap: `store()` values, user data, scroll and focus; component `useState` and
-module-level signals start over. `app_revert` writes an earlier rev's tree and goes through the same
+instance. What survives a swap: `store()` values, user data, scroll and focus, and what is typed into
+fields (`runtime/drafts.ts`: recorded before the swap, keyed by role, label and index, and put back with input
+events so the app's state takes them; never password or file inputs, never a field the user edited meanwhile).
+Other component `useState` and module-level signals start over. `app_revert` writes an earlier rev's tree and goes through the same
 steps; it never touches user data. `app_history` lists commits; failed attempts are only in `app_logs`.
 
 ## App data

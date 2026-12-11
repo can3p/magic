@@ -42,7 +42,7 @@ This is the whole loop with a trip planner. You can follow it with an agent conn
 
 | Kept | Lost |
 |---|---|
-| `store()` values (tab, filters, drafts), your saved data, scroll position, focus | `useState` values and variables in the app's code |
+| `store()` values (tab, filters), your saved data, scroll position, focus, text you were typing into a field | Other `useState` values (a counter, an open panel) and variables in the app's code |
 
 The agent knows this: it keeps anything that matters in `store()` or a collection. See
 [What your app remembers](app-data.md).
@@ -61,7 +61,9 @@ the hidden copy. Nothing is committed and nothing in your window changes.
 - A change is tried only in a window that is open. With the app closed it is saved after the basic checks and
   the result says `verified: false`; a broken change can then get in, and the next window shows the error.
   Open the app first when the change matters.
-- Component state (`useState`) and module-level variables start over on every change.
+- Component state (`useState`) and module-level variables start over on every change, except what is in a
+  form field. A field is put back by its label, so a change that renames or removes it loses what was typed.
+  Passwords are never put back.
 - Checks have a time limit: 1 second per step, 2 seconds per check, 5 seconds for all of them.
 - A change to `app.json` reloads the window instead of swapping it, so the page restarts (stored data and
   `store()` still survive).

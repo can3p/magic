@@ -281,3 +281,34 @@ describe("isolation and closed apps", () => {
     expect(host.isOpen("quiet")).toBe(false);
   }, 30000);
 });
+
+describe("drafts", () => {
+  test("a swap keeps what was typed into a field held only in component state", async () => {
+    const form = (heading: string) =>
+      `import { render, TextInput, useState, Heading } from "magic";
+export function App() {
+  const [note, setNote] = useState("");
+  return (<div><Heading>${heading}</Heading><TextInput label="Note" value={note} onChange={setNote} /><p>said: {note}</p></div>);
+}
+render(App);
+`;
+    const c = await agent.call("app_create", {
+      name: "form",
+      title: "Form",
+      files: [{ path: "main.tsx", content: form("One") }],
+    });
+    expect(c.errors).toEqual([]);
+    const page = await host.page("form");
+    await page.getByLabel("Note").fill("half a thought");
+    const r = await agent.call("app_write", {
+      name: "form",
+      files: [{ path: "main.tsx", content: form("Two") }],
+    });
+    expect(r.saved).toBe(true);
+    expect(r.snapshot).toContain('heading "Two"');
+    expect(await page.getByLabel("Note").inputValue()).toBe("half a thought");
+    // Back in the app's state, not only the DOM: the render shows it.
+    expect(r.snapshot).toContain('text "half a thought"');
+    await host.close("form");
+  }, 30000);
+});
