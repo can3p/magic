@@ -72,7 +72,7 @@ describe("create, write, revert", () => {
     expect(list.apps).toEqual([{ name: "pomodoro", title: "Pomodoro", open: true, rev: firstRev }]);
   }, 30000);
 
-  test("app_write patch reloads the window and the snapshot shows the change", async () => {
+  test("app_write patch swaps the window in place and the snapshot shows the change", async () => {
     const page = await host.page("pomodoro");
     await page.evaluate(() => {
       (globalThis as { marker?: number }).marker = 1;
@@ -86,9 +86,9 @@ describe("create, write, revert", () => {
     expect(r.rev).not.toBe(firstRev);
     expect(r.snapshot).toContain('heading "Tomato"');
     expect(r.snapshot).not.toContain('heading "Pomodoro"');
-    // The page really reloaded (our marker is gone) and now shows the new rev.
-    expect(await page.evaluate(() => (globalThis as { marker?: number }).marker)).toBeUndefined();
-    expect(new URL(page.url()).searchParams.get("v")).toBe(r.rev);
+    expect(r.verified).toBe(true);
+    // Swapped in place, not reloaded: our marker on the page is still there.
+    expect(await page.evaluate(() => (globalThis as { marker?: number }).marker)).toBe(1);
   });
 
   test("a transpile error saves nothing: saved false, same rev, same page", async () => {
@@ -180,7 +180,7 @@ render(() => <Heading>Logs</Heading>);
     expect(await logs("pomodoro", entries[entries.length - 1]?.seq)).toEqual([]);
   });
 
-  test("a render-time throw shows in app_write errors and app_logs as a render error", async () => {
+  test("a render-time throw is kept out: not saved, a render error, the app keeps its version", async () => {
     const r = await agent.call("app_write", {
       name: "pomodoro",
       files: [
@@ -193,14 +193,11 @@ render(() => <Bad />);
         },
       ],
     });
-    expect(r.saved).toBe(true);
+    expect(r.saved).toBe(false);
     expect(r.errors.some((e) => e.kind === "render" && e.message.includes("render boom"))).toBe(true);
+    expect(r.snapshot ?? "").not.toContain("render boom");
     const entries = await logs("pomodoro");
-    expect(
-      entries.some(
-        (e) => e.level === "error" && e.text.startsWith("render:") && e.text.includes("render boom"),
-      ),
-    ).toBe(true);
+    expect(entries.some((e) => e.level === "warn" && e.text.includes("render boom"))).toBe(true);
   });
 
   test("a throw from a button handler shows up in app_logs as a window error", async () => {

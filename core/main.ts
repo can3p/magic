@@ -99,7 +99,9 @@ async function main(): Promise<void> {
     while (nl >= 0) {
       const line = buf.slice(0, nl);
       buf = buf.slice(nl + 1);
-      await onLine(line);
+      // Not awaited: a request that waits (app.delete behind an app's pending write) must not hold up
+      // the ones after it, such as the confirm.answer that write may be waiting for.
+      void onLine(line);
       nl = buf.indexOf("\n");
     }
   }
