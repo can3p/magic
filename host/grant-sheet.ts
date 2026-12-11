@@ -43,11 +43,14 @@ export function sheetModel(ev: GrantRequest, sheet: string = crypto.randomUUID()
 /** Exit codes of the Touch ID helper (`host/auth/main.swift`). */
 export const HELPER_EXIT = { ok: 0, failed: 1, unavailable: 2 } as const;
 
-/** The helper's exit code → the decision for a sensitive item the user allowed. Only 0 allows. */
-export function helperDecision(item: GrantRef, exitCode: number | null): Decision {
+/**
+ * The helper's exit code → the decision for a sensitive item the user allowed. Only 0 allows; a cancelled,
+ * failed or unavailable Touch ID sends no decision, so the item stays pending (it is not a deny).
+ */
+export function helperDecision(item: GrantRef, exitCode: number | null): Decision | undefined {
   return exitCode === HELPER_EXIT.ok
     ? { driver: item.driver, item: item.item, allow: true, touchId: true }
-    : { driver: item.driver, item: item.item, allow: false };
+    : undefined;
 }
 
 /** For reports: what an exit code means. */
@@ -67,7 +70,8 @@ export type Confirm = (reason: string) => Promise<number | null>;
 
 /**
  * The decisions for `choices`: deny as clicked, allow as clicked for an item that isn't sensitive, and for
- * a sensitive one whatever the helper says (asked one item at a time). Keys not on the sheet are ignored.
+ * a sensitive one an allow only if Touch ID succeeds, else nothing (it stays pending); asked one item at a
+ * time. Keys not on the sheet are ignored.
  */
 export async function buildDecisions(
   model: SheetModel,
@@ -85,7 +89,8 @@ export async function buildDecisions(
       try {
         code = await confirm(touchIdReason(model.app.title, row));
       } catch {}
-      out.push(helperDecision(row, code));
+      const d = helperDecision(row, code);
+      if (d) out.push(d);
     }
   }
   return out;

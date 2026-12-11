@@ -1,12 +1,21 @@
 // The CI-only report-cmd hook answers grant sheets and deletes apps without a person: only host-mac.yml
 // builds may contain it.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CI_FLAG_FILE, ciHooksEnabled, parseGrantCommand } from "./ci-hooks.ts";
+import { CI_FLAG_FILE, ciHooksEnabled, hostPaths, PATH_ENV, parseGrantCommand } from "./ci-hooks.ts";
 
 const root = join(import.meta.dir, "..");
 const appDir = join(import.meta.dir, "app");
+const wfDir = join(root, ".github", "workflows");
+const workflows = readdirSync(wfDir).filter((f) => /\.ya?ml$/.test(f));
+const wfText = (f: string) => readFileSync(join(wfDir, f), "utf8");
+type Step = { name?: string; run?: string; env?: Record<string, unknown> };
+type Workflow = {
+  env?: Record<string, unknown>;
+  jobs: Record<string, { env?: Record<string, unknown>; steps?: Step[] }>;
+};
+const wfYaml = (f: string) => Bun.YAML.parse(wfText(f)) as Workflow;
 
 /** The copy map of host/app/electrobun.config.ts as the build sees it, with this MAGIC_CI_HOOKS. */
 function buildCopy(ciHooks: string | undefined): Record<string, string> {
@@ -38,19 +47,65 @@ describe("the CI hook gate", () => {
     expect(buildCopy("1")[CI_FLAG_FILE]).toBe(CI_FLAG_FILE);
   });
 
-  test("only host-mac.yml sets MAGIC_CI_HOOKS; the release and PR builds never do", () => {
-    const wf = (f: string) => readFileSync(join(root, ".github", "workflows", f), "utf8");
-    expect(wf("host-mac.yml")).toMatch(/MAGIC_CI_HOOKS: "1"/);
-    for (const f of ["release.yml", "pr-build.yml"]) expect(wf(f)).not.toContain("MAGIC_CI_HOOKS");
+  test("of all workflows, only host-mac.yml mentions MAGIC_CI_HOOKS (in its job env)", () => {
+    expect(workflows).toContain("host-mac.yml");
+    expect(workflows.filter((f) => wfText(f).includes("MAGIC_CI_HOOKS"))).toEqual(["host-mac.yml"]);
+    expect(wfYaml("host-mac.yml").jobs.host?.env?.MAGIC_CI_HOOKS).toBe("1");
   });
 
-  test("every build that ships compiles the Touch ID helper before building the app", () => {
-    for (const f of ["release.yml", "pr-build.yml", "host-mac.yml"]) {
-      const text = readFileSync(join(root, ".github", "workflows", f), "utf8");
-      const auth = text.indexOf("bun run auth");
-      expect(auth).toBeGreaterThan(text.indexOf("bun run bundle"));
-      expect(auth).toBeLessThan(text.indexOf("hutch electrobun build"));
+  test("every workflow step that builds the app compiles the Touch ID helper after the bundle, before the build", () => {
+    const builders = workflows.flatMap((f) =>
+      Object.values(wfYaml(f).jobs).flatMap((j) =>
+        (j.steps ?? []).filter((st) => st.run?.includes("hutch electrobun build")).map((st) => ({ f, st })),
+      ),
+    );
+    expect(builders.map((b) => b.f).sort()).toEqual(["host-mac.yml", "pr-build.yml", "release.yml"]);
+    for (const { st } of builders) {
+      const lines = (st.run ?? "").split("\n").map((l) => l.trim());
+      const at = (cmd: string) => lines.findIndex((l) => l.startsWith(cmd));
+      expect(at("bun run bundle")).toBeGreaterThanOrEqual(0);
+      expect(at("bun run auth")).toBeGreaterThan(at("bun run bundle"));
+      const build = lines.findIndex((l) => /^(MAGIC_VERSION=\S+ )?hutch electrobun build/.test(l));
+      expect(at("bun run auth")).toBeLessThan(build);
     }
+  });
+});
+
+describe("hostPaths", () => {
+  const env = {
+    [PATH_ENV.resources]: "/evil",
+    [PATH_ENV.coreEntry]: "/evil/core.js",
+    [PATH_ENV.cliEntry]: "/evil/magic.js",
+    [PATH_ENV.libDir]: "/evil/lib",
+    [PATH_ENV.authHelper]: "/evil/yes",
+  };
+  const res = "/Applications/Magic.app/Contents/Resources/app";
+  const own = {
+    resources: res,
+    coreEntry: `${res}/core/main.js`,
+    cliEntry: `${res}/cli/magic.js`,
+    libDir: `${res}/lib`,
+    authHelper: `${res}/auth/magic-auth`,
+  };
+
+  test("without the flag in the bundle's own resources, every env override is ignored", () => {
+    expect(hostPaths(res, env, () => false)).toEqual({ ciBuild: false, ...own });
+    // a flag under an env-given resources dir doesn't count either
+    expect(hostPaths(res, env, (p) => p.startsWith("/evil/")).ciBuild).toBe(false);
+  });
+
+  test("a CI build honours them", () => {
+    const has = (p: string) => p === `${res}/${CI_FLAG_FILE}`;
+    expect(hostPaths(res, env, has)).toEqual({
+      ciBuild: true,
+      resources: "/evil",
+      coreEntry: "/evil/core.js",
+      cliEntry: "/evil/magic.js",
+      libDir: "/evil/lib",
+      authHelper: "/evil/yes",
+    });
+    expect(hostPaths(res, { [PATH_ENV.resources]: "/r" }, has).authHelper).toBe("/r/auth/magic-auth");
+    expect(hostPaths(res, {}, has)).toEqual({ ciBuild: true, ...own });
   });
 });
 

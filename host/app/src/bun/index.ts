@@ -31,7 +31,7 @@ import {
   paths,
   type Registry,
 } from "../../../../core/contracts.ts";
-import { ciHooksEnabled, parseGrantCommand, parseRevokeCommand } from "../../../ci-hooks.ts";
+import { hostPaths, parseGrantCommand, parseRevokeCommand } from "../../../ci-hooks.ts";
 import { CoreClient } from "../../../core-client.ts";
 import { answerConfirm, onAppDeleted, requestDelete, type ShowDialog } from "../../../delete.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
@@ -43,6 +43,7 @@ import {
   sheetRoute,
 } from "../../../grant-sheet.ts";
 import { Hotkeys, normalizeHotkey } from "../../../hotkeys.ts";
+import { guarded } from "../../../local-route.ts";
 import {
   ACTION,
   buildApplicationMenu,
@@ -77,7 +78,7 @@ import {
   stubsDir,
   syncStubs,
 } from "../../../stubs.ts";
-import { helperPath, runTouchId } from "../../../touch-id.ts";
+import { runTouchId } from "../../../touch-id.ts";
 import {
   checkFailed,
   checkStarted,
@@ -97,9 +98,11 @@ import sheetHtml from "../sheet/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 const REPORT = process.env.MAGIC_HOST_REPORT === "1";
+// The host's files, from the bundle's own path; env overrides only in CI builds (host/ci-hooks.ts).
+const HOST = hostPaths(`${import.meta.dir}/..`, process.env);
 // The report-cmd hook (it deletes apps and answers grant sheets without a person) needs the build-time flag
-// file as well as REPORT (host/ci-hooks.ts).
-const CI_HOOKS = ciHooksEnabled(REPORT, process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`);
+// file in the bundle as well as REPORT.
+const CI_HOOKS = REPORT && HOST.ciBuild;
 const P = paths();
 mkdirSync(P.dataDir, { recursive: true });
 
@@ -125,11 +128,10 @@ function note(key: string, value: unknown) {
 }
 
 // ───────────── resources: the core bundle and the lib dir sit beside the bun entry ─────────────
-const resources = process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`;
-const coreEntry = process.env.MAGIC_CORE_ENTRY ?? `${resources}/core/main.js`;
-const magicJs = process.env.MAGIC_CLI_ENTRY ?? `${resources}/cli/magic.js`;
-const libDir = process.env[ENV.libDir] ?? `${resources}/lib`;
-const authHelper = process.env.MAGIC_AUTH_HELPER ?? helperPath(resources);
+const coreEntry = HOST.coreEntry;
+const magicJs = HOST.cliEntry;
+const libDir = HOST.libDir;
+const authHelper = HOST.authHelper;
 
 // ───────────── state ─────────────
 let apps: AppSummary[] = [];
@@ -520,11 +522,7 @@ const launcherToken = crypto.randomUUID();
 const launcherServer = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
-  fetch(req) {
-    const url = new URL(req.url);
-    const prefix = `/${launcherToken}`;
-    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
-    const path = url.pathname.slice(prefix.length) || "/";
+  fetch: guarded(launcherToken, (req, path) => {
     if (req.method === "GET" && (path === "/" || path === "")) {
       return new Response(launcherHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
     }
@@ -576,7 +574,7 @@ const launcherServer = Bun.serve({
       return new Response("ok");
     }
     return new Response("not found", { status: 404 });
-  },
+  }),
 });
 
 // ───────────── grant sheet: a Magic window over the app's (same loopback-and-token scheme) ─────────────
@@ -584,12 +582,9 @@ const sheetToken = crypto.randomUUID();
 const sheetServer = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
-  fetch(req) {
-    const url = new URL(req.url);
-    const prefix = `/${sheetToken}`;
-    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
-    return sheetRoute(sheets, sheetHtml, req.method, url.pathname.slice(prefix.length), () => req.json());
-  },
+  fetch: guarded(sheetToken, (req, path) =>
+    sheetRoute(sheets, sheetHtml, req.method, path, () => req.json()),
+  ),
 });
 
 const sheets = new GrantSheets({
@@ -652,19 +647,9 @@ const permissionsToken = crypto.randomUUID();
 const permissionsServer = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
-  fetch(req) {
-    const url = new URL(req.url);
-    const prefix = `/${permissionsToken}`;
-    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
-    return permissionsRoute(
-      permissions,
-      permissionsHtml,
-      req.method,
-      url.pathname.slice(prefix.length),
-      () => req.json(),
-      url.searchParams,
-    );
-  },
+  fetch: guarded(permissionsToken, (req, path, url) =>
+    permissionsRoute(permissions, permissionsHtml, req.method, path, () => req.json(), url.searchParams),
+  ),
 });
 const permissions = new Permissions({
   request: (method, params) => core.request(method, params as never) as never,
@@ -770,12 +755,7 @@ const onboardingHandler = onboardingRoutes({
 const onboardingServer = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
-  fetch(req) {
-    const url = new URL(req.url);
-    const prefix = `/${onboardingToken}`;
-    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
-    return onboardingHandler(req.method, url.pathname.slice(prefix.length) || "/");
-  },
+  fetch: guarded(onboardingToken, (req, path) => onboardingHandler(req.method, path)),
 });
 
 function showOnboarding() {

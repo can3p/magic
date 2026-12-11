@@ -59,10 +59,9 @@ describe("sheetModel", () => {
 });
 
 describe("helper result → decision", () => {
-  test("only exit 0 allows, with touchId; failure, cancel, unavailable, a kill or a crash deny", () => {
+  test("only exit 0 allows, with touchId; failure, cancel, unavailable, a kill or a crash decide nothing", () => {
     expect(helperDecision(file, 0)).toEqual({ driver: "files", item: file.item, allow: true, touchId: true });
-    for (const code of [1, 2, 3, 137, null])
-      expect(helperDecision(file, code)).toEqual({ driver: "files", item: file.item, allow: false });
+    for (const code of [1, 2, 3, 137, null]) expect(helperDecision(file, code)).toBeUndefined();
   });
 
   test("outcomes name the exit codes for reports", () => {
@@ -95,11 +94,13 @@ describe("buildDecisions", () => {
     ]);
   });
 
-  test("a cancelled or failed Touch ID denies that item only", async () => {
+  test("a cancelled, failed or unavailable Touch ID leaves that item undecided (pending), not denied", async () => {
     for (const confirm of [async () => 1, async () => 2, async () => Promise.reject(new Error("spawn"))]) {
       const d = await buildDecisions(sheetModel(req(1)), all, confirm);
-      expect(d[0]).toEqual({ driver: "net", item: "api.example.com", allow: true });
-      expect(d[2]).toEqual({ driver: "files", item: file.item, allow: false });
+      expect(d).toEqual([
+        { driver: "net", item: "api.example.com", allow: true },
+        { driver: "notifications", item: "notifications", allow: false },
+      ]);
     }
   });
 
@@ -198,11 +199,15 @@ describe("GrantSheets", () => {
     expect(h.how).toEqual(["closed"]);
   });
 
-  test("a sensitive allow whose Touch ID is cancelled is sent as a deny", async () => {
+  test("Done after a cancelled Touch ID still answers (without that item), closes the sheet, how = done", async () => {
     const h = harness(1);
     const m = h.sheets.show(req(7));
-    await h.sheets.done(m.sheet, { [`files:${file.item}`]: "allow" });
-    expect(h.answers).toEqual([{ id: 7, decisions: [{ driver: "files", item: file.item, allow: false }] }]);
+    await h.sheets.done(m.sheet, { [`files:${file.item}`]: "allow", "net:api.example.com": "allow" });
+    expect(h.answers).toEqual([
+      { id: 7, decisions: [{ driver: "net", item: "api.example.com", allow: true }] },
+    ]);
+    expect(h.closed).toEqual([m.sheet]);
+    expect(h.how).toEqual(["done"]);
   });
 
   test("a newer request for the same app replaces the open sheet without answering the old one", async () => {

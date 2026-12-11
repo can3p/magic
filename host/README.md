@@ -17,13 +17,15 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
   launcher and menu bar (confirm naming the app, then `app.delete`), and cleanup on `app.deleted`.
 - `grant-sheet.ts`: the grant sheet for core `grant.request` events: the model ("<App title> wants to…", one
   row per item), its frame (over the app's window, or centered on screen), choices → `grant.answer` (Touch ID
-  for each sensitive item allowed; only helper exit 0 allows), one sheet per app (a newer request replaces it
+  for each sensitive item allowed; only helper exit 0 allows, any other result leaves the item pending), one sheet per app (a newer request replaces it
   unanswered), closing without Done → an answer with no decisions. The page is `app/src/sheet/index.html`,
   served on a loopback-and-token server like the launcher.
 - `touch-id.ts` and `auth/main.swift`: the Touch ID helper (`LAContext`, `.deviceOwnerAuthentication`; exit 0
   ok, 1 failed, cancelled or timed out, 2 unavailable). `bun run auth` in `app/` compiles it with `swiftc`
   (macOS) and signs it ad hoc into `app/bundle/auth/magic-auth`; the build copies it into Magic.app as
-  `Contents/Resources/app/auth/magic-auth` (`MAGIC_AUTH_HELPER` overrides the path). Missing helper: unavailable.
+  `Contents/Resources/app/auth/magic-auth`. Missing helper: unavailable. The helper prints its verdict
+  (`magic-auth: <code>`) on stdout before exiting; the host takes that line, and kills a helper that outlives
+  its own timeout (failed).
 - `permissions.ts`: the Apps × Grants window ("Permissions…" in the menu bar menu, the application menu and the
   launcher footer): rows from core `grants.list` (text, state, Touch ID mark) and each app's `audit.list`
   (limit 100); Allow asks Touch ID first for every item (only exit 0 sends `grant.set allowed, touchId`),
@@ -34,7 +36,12 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
   Electrobun's `Utils.showNotification`; a click on one opens its app.
 - `navigation.ts`: an app's BrowserView may navigate only within its own origin (Electrobun navigation rules
   and `will-navigate`); popups open nothing. Core `open.url` opens http(s) URLs in the default browser.
-- `ci-hooks.ts`: the gate of the CI-only `report-cmd` hook (MAGIC_HOST_REPORT=1 and `ci-hooks.flag`, which only
+- `local-route.ts`: the guard of the host's loopback pages (launcher, grant sheet, Permissions, onboarding): the
+  server's random token as the first path segment, and no request from another origin (`Origin`,
+  `Sec-Fetch-Site`), so an app's page can't answer a sheet or change a grant.
+- `ci-hooks.ts`: `hostPaths` (core, CLI, lib and helper paths from the bundle's own location; the env overrides
+  `MAGIC_RESOURCES`, `MAGIC_CORE_ENTRY`, `MAGIC_CLI_ENTRY`, `MAGIC_LIB_DIR` and `MAGIC_AUTH_HELPER` count only in
+  CI builds), the gate of the CI-only `report-cmd` hook (MAGIC_HOST_REPORT=1 and `ci-hooks.flag`, which only
   builds with MAGIC_CI_HOOKS=1 contain) and its `grant` command; also `permissions`, `revoke` and `notify` lines in `index.ts`.
 - `onboarding/`: the "Connect an agent" window (first launch and tray): installs the `.mcpb` into Claude Desktop,
   copies the `claude mcp add` line (built by `cli/install.ts`). `bun run bundle` also bundles `cli/magic.ts` into

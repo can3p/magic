@@ -28,9 +28,10 @@ const hold: (() => void)[] = [];
 /** Bun.serve on a free port outside Magic's app ports (those are refused by design). */
 function serve(
   opts: Omit<Parameters<typeof Bun.serve>[0], "port" | "hostname">,
+  hostname = "127.0.0.1",
 ): ReturnType<typeof Bun.serve> {
   for (;;) {
-    const s = Bun.serve({ ...opts, hostname: "127.0.0.1", port: 0 } as Parameters<typeof Bun.serve>[0]);
+    const s = Bun.serve({ ...opts, hostname, port: 0 } as Parameters<typeof Bun.serve>[0]);
     if (s.port !== undefined && (s.port < PORT_RANGE.from || s.port > PORT_RANGE.to)) return s;
     s.stop(true);
   }
@@ -460,11 +461,7 @@ describe("pinning: the request goes to the checked address, never a fresh lookup
 
   // macOS has no 127.0.0.2 on lo0 by default; Linux routes all of 127/8.
   test.skipIf(platform() === "darwin")("connects to the resolved address with the name as Host", async () => {
-    const only2 = Bun.serve({
-      hostname: "127.0.0.2",
-      port: 0,
-      fetch: (req) => new Response(`host=${req.headers.get("host")}`),
-    });
+    const only2 = serve({ fetch: (req) => new Response(`host=${req.headers.get("host")}`) }, "127.0.0.2");
     try {
       // The system resolves localhost to 127.0.0.1, where nothing listens on this port.
       const allowed = items([`localhost:${only2.port}`]);

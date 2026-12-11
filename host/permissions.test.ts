@@ -300,6 +300,8 @@ describe("CI revoke command", () => {
     });
     expect(parseRevokeCommand(["weather"])).toBeUndefined();
     expect(parseRevokeCommand(["weather", "nocolon"])).toBeUndefined();
-    expect(parseRevokeCommand(["weather", "net:", "x"])).toBeUndefined();
+    expect(parseRevokeCommand(["weather", "net:"])).toBeUndefined();
+    expect(parseRevokeCommand(["weather", ":x"])).toBeUndefined();
+    expect(parseRevokeCommand(["weather", "net:x", "extra"])).toBeUndefined();
   });
 });
