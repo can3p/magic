@@ -46,11 +46,12 @@ export const evalDef: EvalDef = {
     if (!app) return { ok: false, notes: ["no app was created"] };
     notes.push(`app ${app}`);
     // Every turn's writes are recorded.
+    // A turn without a write is noted, not failed: the agent may find the feature already there.
     let saved = 0;
     let refused = 0;
     for (const [i, turn] of ctx.turns.entries()) {
       const writes = turn.toolCalls.filter((c) => c.name === "app_write" || c.name === "app_create");
-      if (writes.length === 0) fail(`turn ${i + 1} made no app_write`);
+      if (writes.length === 0) notes.push(`turn ${i + 1} made no app_write`);
       saved += writes.filter((c) => c.saved).length;
       refused += writes.filter((c) => c.saved === false).length;
     }
@@ -63,8 +64,16 @@ export const evalDef: EvalDef = {
     if (!open.open) fail("the final app did not open");
     if (open.errors.length > 0)
       fail(`the final app reports errors: ${open.errors.map((e) => e.message).join("; ")}`);
-    const errs = await ctx.pageErrors(app);
-    if (errs.length > 0) fail(`the page logged errors: ${errs.slice(0, 3).join("; ")}`);
+    // Errors of the final app only: reload it and read what it logs from then on (earlier versions' errors,
+    // which the agent may have fixed since, don't count).
+    type Logs = { entries: { seq: number; level: string; text: string }[] };
+    const before = (await ctx.call("app_logs", { name: app, limit: 1 })) as Logs;
+    const after = before.entries.at(-1)?.seq ?? 0;
+    await ctx.call("app_eval", { name: app, js: "setTimeout(() => location.reload(), 0); return true" });
+    await new Promise((r) => setTimeout(r, 3000));
+    const fresh = (await ctx.call("app_logs", { name: app, after, limit: 100 })) as Logs;
+    const errs = fresh.entries.filter((e) => e.level === "error").map((e) => e.text);
+    if (errs.length > 0) fail(`the final app logs errors on load: ${errs.slice(0, 3).join("; ")}`);
     // Nothing lost.
     const trips = await ctx.userData(app, "trips");
     for (const t of SEEDED) {
