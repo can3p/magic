@@ -1,0 +1,201 @@
+id,name,city,category,year,lat,lon
+m0001,Sint-Bavokerk,Leeuwarden,church,1949,53.23867,5.79109
+m0002,Fort Waterrijk,Leeuwarden,fort,1957,53.19762,5.8077
+m0003,Huis Van Leeuwen,Rotterdam,house,1486,51.92353,4.44309
+m0004,Fort Groenendaal,Leiden,fort,1506,52.12352,4.49119
+m0005,Fort Groenendaal,Leeuwarden,fort,1515,53.21385,5.81229
+m0006,Molen De Ster,Arnhem,windmill,1654,52.00673,5.93826
+m0007,Fort Kraaiennest,Utrecht,fort,1581,52.08376,5.10134
+m0008,Fort Dijkwacht,Rotterdam,fort,1471,51.90557,4.4416
+m0009,Bevrijdingsmonument,Leeuwarden,other,1954,53.21866,5.80078
+m0010,Fort Ruigenhoek,Haarlem,fort,1917,52.40282,4.67971
+m0011,Vredesmonument,Nijmegen,other,1422,51.87209,5.83816
+m0012,Magere brug,Nijmegen,bridge,1794,51.8159,5.86874
+m0013,Sint-Nicolaaskerk,Maastricht,church,1491,50.84247,5.66041
+m0014,Molen De Ster,Leiden,windmill,1685,52.16262,4.46309
+m0015,Gedenkmonument,Arnhem,other,1491,51.96936,5.93022
+m0016,Sint-Servaaskerk,Haarlem,church,1707,52.37337,4.61581
+m0017,Sint-Maartenskerk,Rotterdam,church,1778,51.93652,4.44705
+m0018,Stenen brug,Groningen,bridge,1843,53.19959,6.60583
+m0019,Vredesmonument,Maastricht,other,1502,50.81367,5.72974
+m0020,Fort Bolwerk,Haarlem,fort,1452,52.36745,4.67578
+m0021,Fort Kraaiennest,Arnhem,fort,1453,51.95703,5.89139
+m0022,Molen De Koe,Groningen,windmill,1574,53.25213,6.59544
+m0023,Fort Kraaiennest,Leeuwarden,fort,1614,53.1858,5.78497
+m0024,Veenmonument,Haarlem,other,1489,52.37377,4.61233
+m0025,Fort Waterrijk,Amsterdam,fort,1536,52.33947,4.92979
+m0026,Tolmonument,Haarlem,other,1639,52.40231,4.63379
+m0027,Blauwe brug,Utrecht,bridge,1844,52.05475,5.09809
+m0028,Hoge brug,Leeuwarden,bridge,1582,53.19553,5.83833
+m0029,Huis De Wit,Leeuwarden,house,1736,53.16229,5.84249
+m0030,Kleine brug,Groningen,bridge,1469,53.18502,6.59164
+m0031,Fort Groenendaal,Rotterdam,fort,1759,51.90789,4.48135
+m0032,Sint-Janskerk,Maastricht,church,1497,50.86587,5.65463
+m0033,Huis Mulder,Groningen,house,1547,53.18608,6.60638
+m0034,Sint-Willibrorduskerk,Maastricht,church,1462,50.84272,5.6996
+m0035,Huis Smit,Groningen,house,1475,53.20214,6.60377
+m0036,Hoge brug,Leeuwarden,bridge,1491,53.21112,5.78758
+m0037,IJzeren brug,Rotterdam,bridge,1410,51.88979,4.4402
+m0038,Fort Schansveld,Leiden,fort,1847,52.17168,4.51093
+m0039,Sint-Willibrorduskerk,Maastricht,church,1914,50.81351,5.71689
+m0040,Oude brug,Groningen,bridge,1460,53.18609,6.58125
+m0041,Sint-Bavokerk,Leiden,church,1708,52.17499,4.52588
+m0042,Fort Veldhuis,Delft,fort,1623,52.03043,4.33337
+m0043,Fort Veldhuis,Nijmegen,fort,1502,51.8588,5.8173
+m0044,Gedenkmonument,Arnhem,other,1909,52.01311,5.90894
+m0045,Houten brug,Delft,bridge,1514,51.98317,4.39217
+m0046,Sint-Bavokerk,Leeuwarden,church,1731,53.17373,5.78087
+m0047,Molen De Valk,Maastricht,windmill,1677,50.83763,5.72912
+m0048,Huis Van Dam,Leeuwarden,house,1754,53.1638,5.83145
+m0049,Molen De Ster,Maastricht,windmill,1896,50.85851,5.69779
+m0050,IJzeren brug,Leiden,bridge,1839,52.18986,4.48837
+m0051,Fort Kraaiennest,Arnhem,fort,1489,52.01651,5.88948
+m0052,Kleine brug,Maastricht,bridge,1640,50.8203,5.7119
+m0053,Fort Veldhuis,Leeuwarden,fort,1404,53.22412,5.83103
+m0054,Molen De Ster,Utrecht,windmill,1419,52.06946,5.08569
+m0055,Gedenkmonument,Haarlem,other,1628,52.40109,4.61775
+m0056,Fort Schansveld,Leeuwarden,fort,1663,53.16933,5.80127
+m0057,Huis Vos,Nijmegen,house,1958,51.8512,5.83041
+m0058,IJzeren brug,Leeuwarden,bridge,1908,53.1906,5.84169
+m0059,Huis Van Leeuwen,Amsterdam,house,1407,52.36788,4.90092
+m0060,Molen De Eendracht,Arnhem,windmill,1907,51.97903,5.8737
+m0061,Oude brug,Groningen,bridge,1938,53.2315,6.56772
+m0062,Sint-Laurenskerk,Delft,church,1508,52.01567,4.3201
+m0063,Huis Visser,Groningen,house,1527,53.19051,6.54846
+m0064,Molen De Ster,Haarlem,windmill,1728,52.35369,4.63736
+m0065,Fort Dijkwacht,Utrecht,fort,1514,52.08946,5.08178
+m0066,Huis Visser,Rotterdam,house,1948,51.9145,4.48637
+m0067,Huis Bakker,Groningen,house,1438,53.22783,6.57854
+m0068,Sint-Maartenskerk,Groningen,church,1446,53.23005,6.60553
+m0069,Huis Mulder,Maastricht,house,1675,50.81298,5.67168
+m0070,Sint-Maartenskerk,Maastricht,church,1869,50.88024,5.68256
+m0071,Fort Dijkwacht,Arnhem,fort,1500,51.94979,5.87303
+m0072,Huis Visser,Leeuwarden,house,1653,53.18762,5.81888
+m0073,Fort Veldhuis,Arnhem,fort,1890,51.98895,5.88686
+m0074,Oude brug,Nijmegen,bridge,1602,51.86858,5.8598
+m0075,Molen De Koe,Nijmegen,windmill,1632,51.86247,5.82526
+m0076,Molen De Ster,Haarlem,windmill,1605,52.3878,4.64377
+m0077,Fort Schansveld,Leiden,fort,1949,52.12594,4.53504
+m0078,Sint-Laurenskerk,Haarlem,church,1772,52.37808,4.64861
+m0079,Fort Ruigenhoek,Leiden,fort,1817,52.12794,4.48309
+m0080,Molen De Zwaan,Haarlem,windmill,1429,52.35319,4.63254
+m0081,Molen De Ster,Leiden,windmill,1527,52.12358,4.50943
+m0082,Zeemonument,Groningen,other,1617,53.21836,6.57317
+m0083,Sint-Servaaskerk,Leeuwarden,church,1602,53.18238,5.82861
+m0084,Huis Mulder,Nijmegen,house,1898,51.8815,5.88228
+m0085,Huis Bakker,Arnhem,house,1521,52.01693,5.91758
+m0086,Molen De Eendracht,Amsterdam,windmill,1750,52.38898,4.86455
+m0087,Hoge brug,Leeuwarden,bridge,1527,53.16481,5.82658
+m0088,Bevrijdingsmonument,Amsterdam,other,1614,52.33111,4.91433
+m0089,Veenmonument,Zwolle,other,1440,52.54952,6.09497
+m0090,Molen De Valk,Leeuwarden,windmill,1853,53.1764,5.82321
+m0091,Molen Het Lam,Nijmegen,windmill,1933,51.87246,5.82465
+m0092,Sint-Bavokerk,Arnhem,church,1601,51.9583,5.86648
+m0093,Huis Visser,Utrecht,house,1477,52.12631,5.10772
+m0094,Huis Van Leeuwen,Amsterdam,house,1592,52.32784,4.91505
+m0095,Bevrijdingsmonument,Maastricht,other,1841,50.85577,5.67079
+m0096,Sint-Janskerk,Nijmegen,church,1434,51.83457,5.88081
+m0097,Molen De Gans,Leeuwarden,windmill,1650,53.19192,5.81594
+m0098,Fort Schansveld,Delft,fort,1798,51.97626,4.35268
+m0099,Huis Mulder,Delft,house,1794,51.98863,4.39381
+m0100,Bevrijdingsmonument,Zwolle,other,1945,52.47859,6.08048
+m0101,Hoge brug,Rotterdam,bridge,1742,51.89437,4.44759
+m0102,Huis De Wit,Leiden,house,1748,52.12758,4.46828
+m0103,Fort Bolwerk,Haarlem,fort,1668,52.38543,4.68573
+m0104,Sint-Nicolaaskerk,Arnhem,church,1465,51.96138,5.90168
+m0105,Hoge brug,Groningen,bridge,1602,53.23269,6.58162
+m0106,Kleine brug,Leiden,bridge,1938,52.17226,4.52953
+m0107,Fort Groenendaal,Arnhem,fort,1892,52.00876,5.8985
+m0108,Fort Ruigenhoek,Leiden,fort,1910,52.12521,4.52442
+m0109,Huis Van Leeuwen,Delft,house,1635,52.00803,4.33513
+m0110,Tolmonument,Groningen,other,1422,53.25893,6.56935
+m0111,Sint-Willibrorduskerk,Zwolle,church,1854,52.53926,6.11714
+m0112,Hoge brug,Nijmegen,bridge,1783,51.83961,5.89163
+m0113,Stenen brug,Groningen,bridge,1818,53.1938,6.56822
+m0114,Molen Het Lam,Haarlem,windmill,1457,52.35027,4.63867
+m0115,Stenen brug,Amsterdam,bridge,1566,52.36365,4.9329
+m0116,Gedenkmonument,Groningen,other,1609,53.21975,6.55049
+m0117,Houten brug,Leiden,bridge,1677,52.12964,4.47908
+m0118,Sint-Pieterskerk,Groningen,church,1531,53.22818,6.55519
+m0119,Vredesmonument,Amsterdam,other,1448,52.39603,4.87864
+m0120,Fort Dijkwacht,Rotterdam,fort,1815,51.90224,4.49221
+m0121,Zeemonument,Leiden,other,1535,52.14071,4.4836
+m0122,Hoge brug,Haarlem,bridge,1542,52.42706,4.64093
+m0123,Fort Schansveld,Haarlem,fort,1569,52.40356,4.68538
+m0124,Sint-Servaaskerk,Zwolle,church,1549,52.51468,6.07385
+m0125,Houten brug,Maastricht,bridge,1932,50.81737,5.68335
+m0126,Vredesmonument,Arnhem,other,1755,51.96618,5.93536
+m0127,Sint-Bavokerk,Rotterdam,church,1466,51.93773,4.46227
+m0128,Huis De Wit,Amsterdam,house,1819,52.38959,4.90795
+m0129,Gedenkmonument,Zwolle,other,1936,52.51012,6.09544
+m0130,Fort Waterrijk,Haarlem,fort,1817,52.39612,4.66034
+m0131,Molen De Gans,Arnhem,windmill,1570,52.00407,5.90995
+m0132,Fort Schansveld,Leiden,fort,1408,52.17408,4.5362
+m0133,Huis Van Leeuwen,Zwolle,house,1831,52.50417,6.10933
+m0134,Fort Kraaiennest,Utrecht,fort,1780,52.05232,5.11018
+m0135,Huis Smit,Haarlem,house,1449,52.38298,4.64348
+m0136,Fort Kraaiennest,Utrecht,fort,1946,52.06444,5.15371
+m0137,Fort Groenendaal,Leeuwarden,fort,1580,53.17205,5.79881
+m0138,Stenen brug,Nijmegen,bridge,1765,51.85062,5.84432
+m0139,Huis Mulder,Maastricht,house,1891,50.85856,5.70636
+m0140,Veenmonument,Leeuwarden,other,1912,53.22987,5.82238
+m0141,Molen De Hoop,Delft,windmill,1877,51.98267,4.33481
+m0142,Sint-Nicolaaskerk,Groningen,church,1825,53.24737,6.57353
+m0143,Bevrijdingsmonument,Haarlem,other,1770,52.35533,4.66401
+m0144,Molen De Ster,Zwolle,windmill,1711,52.54717,6.06526
+m0145,Huis Smit,Haarlem,house,1756,52.40117,4.60789
+m0146,Fort Kraaiennest,Nijmegen,fort,1736,51.81825,5.82776
+m0147,Sint-Pieterskerk,Haarlem,church,1727,52.36844,4.63798
+m0148,Gedenkmonument,Zwolle,other,1906,52.51252,6.08247
+m0149,Huis Vos,Maastricht,house,1697,50.84472,5.65311
+m0150,Huis De Wit,Leiden,house,1690,52.16924,4.53467
+m0151,Sint-Servaaskerk,Haarlem,church,1428,52.35921,4.6761
+m0152,Fort Schansveld,Nijmegen,fort,1947,51.80326,5.87338
+m0153,Sint-Bavokerk,Amsterdam,church,1528,52.37299,4.93092
+m0154,Vredesmonument,Leiden,other,1408,52.16048,4.50885
+m0155,Huis Van Dam,Leeuwarden,house,1716,53.22713,5.83595
+m0156,Sint-Pieterskerk,Delft,church,1441,52.01302,4.32702
+m0157,Blauwe brug,Groningen,bridge,1506,53.24345,6.55378
+m0158,Huis Bakker,Groningen,house,1912,53.20802,6.56109
+m0159,Fort Bolwerk,Delft,fort,1817,52.03694,4.34146
+m0160,Tolmonument,Arnhem,other,1463,51.94612,5.92544
+m0161,Fort Schansveld,Leeuwarden,fort,1669,53.20651,5.84011
+m0162,Huis Van Leeuwen,Leiden,house,1636,52.16362,4.4981
+m0163,Huis Bakker,Utrecht,house,1921,52.07645,5.12697
+m0164,Sint-Willibrorduskerk,Zwolle,church,1897,52.51638,6.11677
+m0165,Huis Vos,Amsterdam,house,1863,52.34717,4.92448
+m0166,Hoge brug,Delft,bridge,1767,51.9935,4.35806
+m0167,Molen De Zwaan,Haarlem,windmill,1469,52.36568,4.61901
+m0168,Sint-Willibrorduskerk,Arnhem,church,1833,51.95618,5.87665
+m0169,Sint-Servaaskerk,Maastricht,church,1579,50.87168,5.67531
+m0170,Huis De Wit,Groningen,house,1713,53.22213,6.56301
+m0171,Molen De Eendracht,Rotterdam,windmill,1716,51.96058,4.50367
+m0172,Stenen brug,Leiden,bridge,1902,52.12347,4.4666
+m0173,Fort Waterrijk,Amsterdam,fort,1958,52.37727,4.88954
+m0174,Houten brug,Utrecht,bridge,1857,52.12268,5.14636
+m0175,Grensmonument,Arnhem,other,1412,52.02194,5.92761
+m0176,Huis Van Dam,Delft,house,1809,51.97467,4.37348
+m0177,Fort Schansveld,Arnhem,fort,1632,51.96954,5.92664
+m0178,Fort Kraaiennest,Maastricht,fort,1513,50.81368,5.65453
+m0179,Molen De Gans,Maastricht,windmill,1522,50.83563,5.66299
+m0180,Molen De Eendracht,Arnhem,windmill,1928,51.97687,5.9202
+m0181,IJzeren brug,Rotterdam,bridge,1914,51.91028,4.48729
+m0182,Waterschapsmonument,Rotterdam,other,1439,51.96212,4.48224
+m0183,Blauwe brug,Zwolle,bridge,1884,52.52569,6.09276
+m0184,Gedenkmonument,Maastricht,other,1470,50.82245,5.72948
+m0185,Kleine brug,Arnhem,bridge,1730,51.98017,5.89251
+m0186,Huis Smit,Arnhem,house,1628,51.96901,5.90492
+m0187,Grensmonument,Leeuwarden,other,1858,53.2214,5.82078
+m0188,Gedenkmonument,Rotterdam,other,1825,51.88632,4.50035
+m0189,Molen De Zwaan,Utrecht,windmill,1739,52.07549,5.14072
+m0190,Molen De Gans,Leeuwarden,windmill,1677,53.19674,5.78884
+m0191,Sint-Maartenskerk,Groningen,church,1798,53.22246,6.53671
+m0192,Sint-Willibrorduskerk,Haarlem,church,1845,52.38272,4.61962
+m0193,Huis Smit,Nijmegen,house,1817,51.80968,5.83819
+m0194,Huis Bakker,Rotterdam,house,1485,51.92412,4.46755
+m0195,Sint-Nicolaaskerk,Utrecht,church,1924,52.07804,5.15602
+m0196,Huis Vos,Delft,house,1649,52.03986,4.36271
+m0197,Molen De Zwaan,Zwolle,windmill,1931,52.48624,6.09063
+m0198,Sint-Servaaskerk,Utrecht,church,1650,52.05721,5.14065
+m0199,Molen De Ster,Leiden,windmill,1900,52.12952,4.51838
+m0200,Molen Het Lam,Arnhem,windmill,1645,51.95927,5.9065

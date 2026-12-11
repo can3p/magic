@@ -1,0 +1,1802 @@
+[
+  {
+    "id": "m0001",
+    "name": "Sint-Bavokerk",
+    "city": "Leeuwarden",
+    "category": "church",
+    "year": 1949,
+    "lat": 53.23867,
+    "lon": 5.79109
+  },
+  {
+    "id": "m0002",
+    "name": "Fort Waterrijk",
+    "city": "Leeuwarden",
+    "category": "fort",
+    "year": 1957,
+    "lat": 53.19762,
+    "lon": 5.8077
+  },
+  {
+    "id": "m0003",
+    "name": "Huis Van Leeuwen",
+    "city": "Rotterdam",
+    "category": "house",
+    "year": 1486,
+    "lat": 51.92353,
+    "lon": 4.44309
+  },
+  {
+    "id": "m0004",
+    "name": "Fort Groenendaal",
+    "city": "Leiden",
+    "category": "fort",
+    "year": 1506,
+    "lat": 52.12352,
+    "lon": 4.49119
+  },
+  {
+    "id": "m0005",
+    "name": "Fort Groenendaal",
+    "city": "Leeuwarden",
+    "category": "fort",
+    "year": 1515,
+    "lat": 53.21385,
+    "lon": 5.81229
+  },
+  {
+    "id": "m0006",
+    "name": "Molen De Ster",
+    "city": "Arnhem",
+    "category": "windmill",
+    "year": 1654,
+    "lat": 52.00673,
+    "lon": 5.93826
+  },
+  {
+    "id": "m0007",
+    "name": "Fort Kraaiennest",
+    "city": "Utrecht",
+    "category": "fort",
+    "year": 1581,
+    "lat": 52.08376,
+    "lon": 5.10134
+  },
+  {
+    "id": "m0008",
+    "name": "Fort Dijkwacht",
+    "city": "Rotterdam",
+    "category": "fort",
+    "year": 1471,
+    "lat": 51.90557,
+    "lon": 4.4416
+  },
+  {
+    "id": "m0009",
+    "name": "Bevrijdingsmonument",
+    "city": "Leeuwarden",
+    "category": "other",
+    "year": 1954,
+    "lat": 53.21866,
+    "lon": 5.80078
+  },
+  {
+    "id": "m0010",
+    "name": "Fort Ruigenhoek",
+    "city": "Haarlem",
+    "category": "fort",
+    "year": 1917,
+    "lat": 52.40282,
+    "lon": 4.67971
+  },
+  {
+    "id": "m0011",
+    "name": "Vredesmonument",
+    "city": "Nijmegen",
+    "category": "other",
+    "year": 1422,
+    "lat": 51.87209,
+    "lon": 5.83816
+  },
+  {
+    "id": "m0012",
+    "name": "Magere brug",
+    "city": "Nijmegen",
+    "category": "bridge",
+    "year": 1794,
+    "lat": 51.8159,
+    "lon": 5.86874
+  },
+  {
+    "id": "m0013",
+    "name": "Sint-Nicolaaskerk",
+    "city": "Maastricht",
+    "category": "church",
+    "year": 1491,
+    "lat": 50.84247,
+    "lon": 5.66041
+  },
+  {
+    "id": "m0014",
+    "name": "Molen De Ster",
+    "city": "Leiden",
+    "category": "windmill",
+    "year": 1685,
+    "lat": 52.16262,
+    "lon": 4.46309
+  },
+  {
+    "id": "m0015",
+    "name": "Gedenkmonument",
+    "city": "Arnhem",
+    "category": "other",
+    "year": 1491,
+    "lat": 51.96936,
+    "lon": 5.93022
+  },
+  {
+    "id": "m0016",
+    "name": "Sint-Servaaskerk",
+    "city": "Haarlem",
+    "category": "church",
+    "year": 1707,
+    "lat": 52.37337,
+    "lon": 4.61581
+  },
+  {
+    "id": "m0017",
+    "name": "Sint-Maartenskerk",
+    "city": "Rotterdam",
+    "category": "church",
+    "year": 1778,
+    "lat": 51.93652,
+    "lon": 4.44705
+  },
+  {
+    "id": "m0018",
+    "name": "Stenen brug",
+    "city": "Groningen",
+    "category": "bridge",
+    "year": 1843,
+    "lat": 53.19959,
+    "lon": 6.60583
+  },
+  {
+    "id": "m0019",
+    "name": "Vredesmonument",
+    "city": "Maastricht",
+    "category": "other",
+    "year": 1502,
+    "lat": 50.81367,
+    "lon": 5.72974
+  },
+  {
+    "id": "m0020",
+    "name": "Fort Bolwerk",
+    "city": "Haarlem",
+    "category": "fort",
+    "year": 1452,
+    "lat": 52.36745,
+    "lon": 4.67578
+  },
+  {
+    "id": "m0021",
+    "name": "Fort Kraaiennest",
+    "city": "Arnhem",
+    "category": "fort",
+    "year": 1453,
+    "lat": 51.95703,
+    "lon": 5.89139
+  },
+  {
+    "id": "m0022",
+    "name": "Molen De Koe",
+    "city": "Groningen",
+    "category": "windmill",
+    "year": 1574,
+    "lat": 53.25213,
+    "lon": 6.59544
+  },
+  {
+    "id": "m0023",
+    "name": "Fort Kraaiennest",
+    "city": "Leeuwarden",
+    "category": "fort",
+    "year": 1614,
+    "lat": 53.1858,
+    "lon": 5.78497
+  },
+  {
+    "id": "m0024",
+    "name": "Veenmonument",
+    "city": "Haarlem",
+    "category": "other",
+    "year": 1489,
+    "lat": 52.37377,
+    "lon": 4.61233
+  },
+  {
+    "id": "m0025",
+    "name": "Fort Waterrijk",
+    "city": "Amsterdam",
+    "category": "fort",
+    "year": 1536,
+    "lat": 52.33947,
+    "lon": 4.92979
+  },
+  {
+    "id": "m0026",
+    "name": "Tolmonument",
+    "city": "Haarlem",
+    "category": "other",
+    "year": 1639,
+    "lat": 52.40231,
+    "lon": 4.63379
+  },
+  {
+    "id": "m0027",
+    "name": "Blauwe brug",
+    "city": "Utrecht",
+    "category": "bridge",
+    "year": 1844,
+    "lat": 52.05475,
+    "lon": 5.09809
+  },
+  {
+    "id": "m0028",
+    "name": "Hoge brug",
+    "city": "Leeuwarden",
+    "category": "bridge",
+    "year": 1582,
+    "lat": 53.19553,
+    "lon": 5.83833
+  },
+  {
+    "id": "m0029",
+    "name": "Huis De Wit",
+    "city": "Leeuwarden",
+    "category": "house",
+    "year": 1736,
+    "lat": 53.16229,
+    "lon": 5.84249
+  },
+  {
+    "id": "m0030",
+    "name": "Kleine brug",
+    "city": "Groningen",
+    "category": "bridge",
+    "year": 1469,
+    "lat": 53.18502,
+    "lon": 6.59164
+  },
+  {
+    "id": "m0031",
+    "name": "Fort Groenendaal",
+    "city": "Rotterdam",
+    "category": "fort",
+    "year": 1759,
+    "lat": 51.90789,
+    "lon": 4.48135
+  },
+  {
+    "id": "m0032",
+    "name": "Sint-Janskerk",
+    "city": "Maastricht",
+    "category": "church",
+    "year": 1497,
+    "lat": 50.86587,
+    "lon": 5.65463
+  },
+  {
+    "id": "m0033",
+    "name": "Huis Mulder",
+    "city": "Groningen",
+    "category": "house",
+    "year": 1547,
+    "lat": 53.18608,
+    "lon": 6.60638
+  },
+  {
+    "id": "m0034",
+    "name": "Sint-Willibrorduskerk",
+    "city": "Maastricht",
+    "category": "church",
+    "year": 1462,
+    "lat": 50.84272,
+    "lon": 5.6996
+  },
+  {
+    "id": "m0035",
+    "name": "Huis Smit",
+    "city": "Groningen",
+    "category": "house",
+    "year": 1475,
+    "lat": 53.20214,
+    "lon": 6.60377
+  },
+  {
+    "id": "m0036",
+    "name": "Hoge brug",
+    "city": "Leeuwarden",
+    "category": "bridge",
+    "year": 1491,
+    "lat": 53.21112,
+    "lon": 5.78758
+  },
+  {
+    "id": "m0037",
+    "name": "IJzeren brug",
+    "city": "Rotterdam",
+    "category": "bridge",
+    "year": 1410,
+    "lat": 51.88979,
+    "lon": 4.4402
+  },
+  {
+    "id": "m0038",
+    "name": "Fort Schansveld",
+    "city": "Leiden",
+    "category": "fort",
+    "year": 1847,
+    "lat": 52.17168,
+    "lon": 4.51093
+  },
+  {
+    "id": "m0039",
+    "name": "Sint-Willibrorduskerk",
+    "city": "Maastricht",
+    "category": "church",
+    "year": 1914,
+    "lat": 50.81351,
+    "lon": 5.71689
+  },
+  {
+    "id": "m0040",
+    "name": "Oude brug",
+    "city": "Groningen",
+    "category": "bridge",
+    "year": 1460,
+    "lat": 53.18609,
+    "lon": 6.58125
+  },
+  {
+    "id": "m0041",
+    "name": "Sint-Bavokerk",
+    "city": "Leiden",
+    "category": "church",
+    "year": 1708,
+    "lat": 52.17499,
+    "lon": 4.52588
+  },
+  {
+    "id": "m0042",
+    "name": "Fort Veldhuis",
+    "city": "Delft",
+    "category": "fort",
+    "year": 1623,
+    "lat": 52.03043,
+    "lon": 4.33337
+  },
+  {
+    "id": "m0043",
+    "name": "Fort Veldhuis",
+    "city": "Nijmegen",
+    "category": "fort",
+    "year": 1502,
+    "lat": 51.8588,
+    "lon": 5.8173
+  },
+  {
+    "id": "m0044",
+    "name": "Gedenkmonument",
+    "city": "Arnhem",
+    "category": "other",
+    "year": 1909,
+    "lat": 52.01311,
+    "lon": 5.90894
+  },
+  {
+    "id": "m0045",
+    "name": "Houten brug",
+    "city": "Delft",
+    "category": "bridge",
+    "year": 1514,
+    "lat": 51.98317,
+    "lon": 4.39217
+  },
+  {
+    "id": "m0046",
+    "name": "Sint-Bavokerk",
+    "city": "Leeuwarden",
+    "category": "church",
+    "year": 1731,
+    "lat": 53.17373,
+    "lon": 5.78087
+  },
+  {
+    "id": "m0047",
+    "name": "Molen De Valk",
+    "city": "Maastricht",
+    "category": "windmill",
+    "year": 1677,
+    "lat": 50.83763,
+    "lon": 5.72912
+  },
+  {
+    "id": "m0048",
+    "name": "Huis Van Dam",
+    "city": "Leeuwarden",
+    "category": "house",
+    "year": 1754,
+    "lat": 53.1638,
+    "lon": 5.83145
+  },
+  {
+    "id": "m0049",
+    "name": "Molen De Ster",
+    "city": "Maastricht",
+    "category": "windmill",
+    "year": 1896,
+    "lat": 50.85851,
+    "lon": 5.69779
+  },
+  {
+    "id": "m0050",
+    "name": "IJzeren brug",
+    "city": "Leiden",
+    "category": "bridge",
+    "year": 1839,
+    "lat": 52.18986,
+    "lon": 4.48837
+  },
+  {
+    "id": "m0051",
+    "name": "Fort Kraaiennest",
+    "city": "Arnhem",
+    "category": "fort",
+    "year": 1489,
+    "lat": 52.01651,
+    "lon": 5.88948
+  },
+  {
+    "id": "m0052",
+    "name": "Kleine brug",
+    "city": "Maastricht",
+    "category": "bridge",
+    "year": 1640,
+    "lat": 50.8203,
+    "lon": 5.7119
+  },
+  {
+    "id": "m0053",
+    "name": "Fort Veldhuis",
+    "city": "Leeuwarden",
+    "category": "fort",
+    "year": 1404,
+    "lat": 53.22412,
+    "lon": 5.83103
+  },
+  {
+    "id": "m0054",
+    "name": "Molen De Ster",
+    "city": "Utrecht",
+    "category": "windmill",
+    "year": 1419,
+    "lat": 52.06946,
+    "lon": 5.08569
+  },
+  {
+    "id": "m0055",
+    "name": "Gedenkmonument",
+    "city": "Haarlem",
+    "category": "other",
+    "year": 1628,
+    "lat": 52.40109,
+    "lon": 4.61775
+  },
+  {
+    "id": "m0056",
+    "name": "Fort Schansveld",
+    "city": "Leeuwarden",
+    "category": "fort",
+    "year": 1663,
+    "lat": 53.16933,
+    "lon": 5.80127
+  },
+  {
+    "id": "m0057",
+    "name": "Huis Vos",
+    "city": "Nijmegen",
+    "category": "house",
+    "year": 1958,
+    "lat": 51.8512,
+    "lon": 5.83041
+  },
+  {
+    "id": "m0058",
+    "name": "IJzeren brug",
+    "city": "Leeuwarden",
+    "category": "bridge",
+    "year": 1908,
+    "lat": 53.1906,
+    "lon": 5.84169
+  },
+  {
+    "id": "m0059",
+    "name": "Huis Van Leeuwen",
+    "city": "Amsterdam",
+    "category": "house",
+    "year": 1407,
+    "lat": 52.36788,
+    "lon": 4.90092
+  },
+  {
+    "id": "m0060",
+    "name": "Molen De Eendracht",
+    "city": "Arnhem",
+    "category": "windmill",
+    "year": 1907,
+    "lat": 51.97903,
+    "lon": 5.8737
+  },
+  {
+    "id": "m0061",
+    "name": "Oude brug",
+    "city": "Groningen",
+    "category": "bridge",
+    "year": 1938,
+    "lat": 53.2315,
+    "lon": 6.56772
+  },
+  {
+    "id": "m0062",
+    "name": "Sint-Laurenskerk",
+    "city": "Delft",
+    "category": "church",
+    "year": 1508,
+    "lat": 52.01567,
+    "lon": 4.3201
+  },
+  {
+    "id": "m0063",
+    "name": "Huis Visser",
+    "city": "Groningen",
+    "category": "house",
+    "year": 1527,
+    "lat": 53.19051,
+    "lon": 6.54846
+  },
+  {
+    "id": "m0064",
+    "name": "Molen De Ster",
+    "city": "Haarlem",
+    "category": "windmill",
+    "year": 1728,
+    "lat": 52.35369,
+    "lon": 4.63736
+  },
+  {
+    "id": "m0065",
+    "name": "Fort Dijkwacht",
+    "city": "Utrecht",
+    "category": "fort",
+    "year": 1514,
+    "lat": 52.08946,
+    "lon": 5.08178
+  },
+  {
+    "id": "m0066",
+    "name": "Huis Visser",
+    "city": "Rotterdam",
+    "category": "house",
+    "year": 1948,
+    "lat": 51.9145,
+    "lon": 4.48637
+  },
+  {
+    "id": "m0067",
+    "name": "Huis Bakker",
+    "city": "Groningen",
+    "category": "house",
+    "year": 1438,
+    "lat": 53.22783,
+    "lon": 6.57854
+  },
+  {
+    "id": "m0068",
+    "name": "Sint-Maartenskerk",
+    "city": "Groningen",
+    "category": "church",
+    "year": 1446,
+    "lat": 53.23005,
+    "lon": 6.60553
+  },
+  {
+    "id": "m0069",
+    "name": "Huis Mulder",
+    "city": "Maastricht",
+    "category": "house",
+    "year": 1675,
+    "lat": 50.81298,
+    "lon": 5.67168
+  },
+  {
+    "id": "m0070",
+    "name": "Sint-Maartenskerk",
+    "city": "Maastricht",
+    "category": "church",
+    "year": 1869,
+    "lat": 50.88024,
+    "lon": 5.68256
+  },
+  {
+    "id": "m0071",
+    "name": "Fort Dijkwacht",
+    "city": "Arnhem",
+    "category": "fort",
+    "year": 1500,
+    "lat": 51.94979,
+    "lon": 5.87303
+  },
+  {
+    "id": "m0072",
+    "name": "Huis Visser",
+    "city": "Leeuwarden",
+    "category": "house",
+    "year": 1653,
+    "lat": 53.18762,
+    "lon": 5.81888
+  },
+  {
+    "id": "m0073",
+    "name": "Fort Veldhuis",
+    "city": "Arnhem",
+    "category": "fort",
+    "year": 1890,
+    "lat": 51.98895,
+    "lon": 5.88686
+  },
+  {
+    "id": "m0074",
+    "name": "Oude brug",
+    "city": "Nijmegen",
+    "category": "bridge",
+    "year": 1602,
+    "lat": 51.86858,
+    "lon": 5.8598
+  },
+  {
+    "id": "m0075",
+    "name": "Molen De Koe",
+    "city": "Nijmegen",
+    "category": "windmill",
+    "year": 1632,
+    "lat": 51.86247,
+    "lon": 5.82526
+  },
+  {
+    "id": "m0076",
+    "name": "Molen De Ster",
+    "city": "Haarlem",
+    "category": "windmill",
+    "year": 1605,
+    "lat": 52.3878,
+    "lon": 4.64377
+  },
+  {
+    "id": "m0077",
+    "name": "Fort Schansveld",
+    "city": "Leiden",
+    "category": "fort",
+    "year": 1949,
+    "lat": 52.12594,
+    "lon": 4.53504
+  },
+  {
+    "id": "m0078",
+    "name": "Sint-Laurenskerk",
+    "city": "Haarlem",
+    "category": "church",
+    "year": 1772,
+    "lat": 52.37808,
+    "lon": 4.64861
+  },
+  {
+    "id": "m0079",
+    "name": "Fort Ruigenhoek",
+    "city": "Leiden",
+    "category": "fort",
+    "year": 1817,
+    "lat": 52.12794,
+    "lon": 4.48309
+  },
+  {
+    "id": "m0080",
+    "name": "Molen De Zwaan",
+    "city": "Haarlem",
+    "category": "windmill",
+    "year": 1429,
+    "lat": 52.35319,
+    "lon": 4.63254
+  },
+  {
+    "id": "m0081",
+    "name": "Molen De Ster",
+    "city": "Leiden",
+    "category": "windmill",
+    "year": 1527,
+    "lat": 52.12358,
+    "lon": 4.50943
+  },
+  {
+    "id": "m0082",
+    "name": "Zeemonument",
+    "city": "Groningen",
+    "category": "other",
+    "year": 1617,
+    "lat": 53.21836,
+    "lon": 6.57317
+  },
+  {
+    "id": "m0083",
+    "name": "Sint-Servaaskerk",
+    "city": "Leeuwarden",
+    "category": "church",
+    "year": 1602,
+    "lat": 53.18238,
+    "lon": 5.82861
+  },
+  {
+    "id": "m0084",
+    "name": "Huis Mulder",
+    "city": "Nijmegen",
+    "category": "house",
+    "year": 1898,
+    "lat": 51.8815,
+    "lon": 5.88228
+  },
+  {
+    "id": "m0085",
+    "name": "Huis Bakker",
+    "city": "Arnhem",
+    "category": "house",
+    "year": 1521,
+    "lat": 52.01693,
+    "lon": 5.91758
+  },
+  {
+    "id": "m0086",
+    "name": "Molen De Eendracht",
+    "city": "Amsterdam",
+    "category": "windmill",
+    "year": 1750,
+    "lat": 52.38898,
+    "lon": 4.86455
+  },
+  {
+    "id": "m0087",
+    "name": "Hoge brug",
+    "city": "Leeuwarden",
+    "category": "bridge",
+    "year": 1527,
+    "lat": 53.16481,
+    "lon": 5.82658
+  },
+  {
+    "id": "m0088",
+    "name": "Bevrijdingsmonument",
+    "city": "Amsterdam",
+    "category": "other",
+    "year": 1614,
+    "lat": 52.33111,
+    "lon": 4.91433
+  },
+  {
+    "id": "m0089",
+    "name": "Veenmonument",
+    "city": "Zwolle",
+    "category": "other",
+    "year": 1440,
+    "lat": 52.54952,
+    "lon": 6.09497
+  },
+  {
+    "id": "m0090",
+    "name": "Molen De Valk",
+    "city": "Leeuwarden",
+    "category": "windmill",
+    "year": 1853,
+    "lat": 53.1764,
+    "lon": 5.82321
+  },
+  {
+    "id": "m0091",
+    "name": "Molen Het Lam",
+    "city": "Nijmegen",
+    "category": "windmill",
+    "year": 1933,
+    "lat": 51.87246,
+    "lon": 5.82465
+  },
+  {
+    "id": "m0092",
+    "name": "Sint-Bavokerk",
+    "city": "Arnhem",
+    "category": "church",
+    "year": 1601,
+    "lat": 51.9583,
+    "lon": 5.86648
+  },
+  {
+    "id": "m0093",
+    "name": "Huis Visser",
+    "city": "Utrecht",
+    "category": "house",
+    "year": 1477,
+    "lat": 52.12631,
+    "lon": 5.10772
+  },
+  {
+    "id": "m0094",
+    "name": "Huis Van Leeuwen",
+    "city": "Amsterdam",
+    "category": "house",
+    "year": 1592,
+    "lat": 52.32784,
+    "lon": 4.91505
+  },
+  {
+    "id": "m0095",
+    "name": "Bevrijdingsmonument",
+    "city": "Maastricht",
+    "category": "other",
+    "year": 1841,
+    "lat": 50.85577,
+    "lon": 5.67079
+  },
+  {
+    "id": "m0096",
+    "name": "Sint-Janskerk",
+    "city": "Nijmegen",
+    "category": "church",
+    "year": 1434,
+    "lat": 51.83457,
+    "lon": 5.88081
+  },
+  {
+    "id": "m0097",
+    "name": "Molen De Gans",
+    "city": "Leeuwarden",
+    "category": "windmill",
+    "year": 1650,
+    "lat": 53.19192,
+    "lon": 5.81594
+  },
+  {
+    "id": "m0098",
+    "name": "Fort Schansveld",
+    "city": "Delft",
+    "category": "fort",
+    "year": 1798,
+    "lat": 51.97626,
+    "lon": 4.35268
+  },
+  {
+    "id": "m0099",
+    "name": "Huis Mulder",
+    "city": "Delft",
+    "category": "house",
+    "year": 1794,
+    "lat": 51.98863,
+    "lon": 4.39381
+  },
+  {
+    "id": "m0100",
+    "name": "Bevrijdingsmonument",
+    "city": "Zwolle",
+    "category": "other",
+    "year": 1945,
+    "lat": 52.47859,
+    "lon": 6.08048
+  },
+  {
+    "id": "m0101",
+    "name": "Hoge brug",
+    "city": "Rotterdam",
+    "category": "bridge",
+    "year": 1742,
+    "lat": 51.89437,
+    "lon": 4.44759
+  },
+  {
+    "id": "m0102",
+    "name": "Huis De Wit",
+    "city": "Leiden",
+    "category": "house",
+    "year": 1748,
+    "lat": 52.12758,
+    "lon": 4.46828
+  },
+  {
+    "id": "m0103",
+    "name": "Fort Bolwerk",
+    "city": "Haarlem",
+    "category": "fort",
+    "year": 1668,
+    "lat": 52.38543,
+    "lon": 4.68573
+  },
+  {
+    "id": "m0104",
+    "name": "Sint-Nicolaaskerk",
+    "city": "Arnhem",
+    "category": "church",
+    "year": 1465,
+    "lat": 51.96138,
+    "lon": 5.90168
+  },
+  {
+    "id": "m0105",
+    "name": "Hoge brug",
+    "city": "Groningen",
+    "category": "bridge",
+    "year": 1602,
+    "lat": 53.23269,
+    "lon": 6.58162
+  },
+  {
+    "id": "m0106",
+    "name": "Kleine brug",
+    "city": "Leiden",
+    "category": "bridge",
+    "year": 1938,
+    "lat": 52.17226,
+    "lon": 4.52953
+  },
+  {
+    "id": "m0107",
+    "name": "Fort Groenendaal",
+    "city": "Arnhem",
+    "category": "fort",
+    "year": 1892,
+    "lat": 52.00876,
+    "lon": 5.8985
+  },
+  {
+    "id": "m0108",
+    "name": "Fort Ruigenhoek",
+    "city": "Leiden",
+    "category": "fort",
+    "year": 1910,
+    "lat": 52.12521,
+    "lon": 4.52442
+  },
+  {
+    "id": "m0109",
+    "name": "Huis Van Leeuwen",
+    "city": "Delft",
+    "category": "house",
+    "year": 1635,
+    "lat": 52.00803,
+    "lon": 4.33513
+  },
+  {
+    "id": "m0110",
+    "name": "Tolmonument",
+    "city": "Groningen",
+    "category": "other",
+    "year": 1422,
+    "lat": 53.25893,
+    "lon": 6.56935
+  },
+  {
+    "id": "m0111",
+    "name": "Sint-Willibrorduskerk",
+    "city": "Zwolle",
+    "category": "church",
+    "year": 1854,
+    "lat": 52.53926,
+    "lon": 6.11714
+  },
+  {
+    "id": "m0112",
+    "name": "Hoge brug",
+    "city": "Nijmegen",
+    "category": "bridge",
+    "year": 1783,
+    "lat": 51.83961,
+    "lon": 5.89163
+  },
+  {
+    "id": "m0113",
+    "name": "Stenen brug",
+    "city": "Groningen",
+    "category": "bridge",
+    "year": 1818,
+    "lat": 53.1938,
+    "lon": 6.56822
+  },
+  {
+    "id": "m0114",
+    "name": "Molen Het Lam",
+    "city": "Haarlem",
+    "category": "windmill",
+    "year": 1457,
+    "lat": 52.35027,
+    "lon": 4.63867
+  },
+  {
+    "id": "m0115",
+    "name": "Stenen brug",
+    "city": "Amsterdam",
+    "category": "bridge",
+    "year": 1566,
+    "lat": 52.36365,
+    "lon": 4.9329
+  },
+  {
+    "id": "m0116",
+    "name": "Gedenkmonument",
+    "city": "Groningen",
+    "category": "other",
+    "year": 1609,
+    "lat": 53.21975,
+    "lon": 6.55049
+  },
+  {
+    "id": "m0117",
+    "name": "Houten brug",
+    "city": "Leiden",
+    "category": "bridge",
+    "year": 1677,
+    "lat": 52.12964,
+    "lon": 4.47908
+  },
+  {
+    "id": "m0118",
+    "name": "Sint-Pieterskerk",
+    "city": "Groningen",
+    "category": "church",
+    "year": 1531,
+    "lat": 53.22818,
+    "lon": 6.55519
+  },
+  {
+    "id": "m0119",
+    "name": "Vredesmonument",
+    "city": "Amsterdam",
+    "category": "other",
+    "year": 1448,
+    "lat": 52.39603,
+    "lon": 4.87864
+  },
+  {
+    "id": "m0120",
+    "name": "Fort Dijkwacht",
+    "city": "Rotterdam",
+    "category": "fort",
+    "year": 1815,
+    "lat": 51.90224,
+    "lon": 4.49221
+  },
+  {
+    "id": "m0121",
+    "name": "Zeemonument",
+    "city": "Leiden",
+    "category": "other",
+    "year": 1535,
+    "lat": 52.14071,
+    "lon": 4.4836
+  },
+  {
+    "id": "m0122",
+    "name": "Hoge brug",
+    "city": "Haarlem",
+    "category": "bridge",
+    "year": 1542,
+    "lat": 52.42706,
+    "lon": 4.64093
+  },
+  {
+    "id": "m0123",
+    "name": "Fort Schansveld",
+    "city": "Haarlem",
+    "category": "fort",
+    "year": 1569,
+    "lat": 52.40356,
+    "lon": 4.68538
+  },
+  {
+    "id": "m0124",
+    "name": "Sint-Servaaskerk",
+    "city": "Zwolle",
+    "category": "church",
+    "year": 1549,
+    "lat": 52.51468,
+    "lon": 6.07385
+  },
+  {
+    "id": "m0125",
+    "name": "Houten brug",
+    "city": "Maastricht",
+    "category": "bridge",
+    "year": 1932,
+    "lat": 50.81737,
+    "lon": 5.68335
+  },
+  {
+    "id": "m0126",
+    "name": "Vredesmonument",
+    "city": "Arnhem",
+    "category": "other",
+    "year": 1755,
+    "lat": 51.96618,
+    "lon": 5.93536
+  },
+  {
+    "id": "m0127",
+    "name": "Sint-Bavokerk",
+    "city": "Rotterdam",
+    "category": "church",
+    "year": 1466,
+    "lat": 51.93773,
+    "lon": 4.46227
+  },
+  {
+    "id": "m0128",
+    "name": "Huis De Wit",
+    "city": "Amsterdam",
+    "category": "house",
+    "year": 1819,
+    "lat": 52.38959,
+    "lon": 4.90795
+  },
+  {
+    "id": "m0129",
+    "name": "Gedenkmonument",
+    "city": "Zwolle",
+    "category": "other",
+    "year": 1936,
+    "lat": 52.51012,
+    "lon": 6.09544
+  },
+  {
+    "id": "m0130",
+    "name": "Fort Waterrijk",
+    "city": "Haarlem",
+    "category": "fort",
+    "year": 1817,
+    "lat": 52.39612,
+    "lon": 4.66034
+  },
+  {
+    "id": "m0131",
+    "name": "Molen De Gans",
+    "city": "Arnhem",
+    "category": "windmill",
+    "year": 1570,
+    "lat": 52.00407,
+    "lon": 5.90995
+  },
+  {
+    "id": "m0132",
+    "name": "Fort Schansveld",
+    "city": "Leiden",
+    "category": "fort",
+    "year": 1408,
+    "lat": 52.17408,
+    "lon": 4.5362
+  },
+  {
+    "id": "m0133",
+    "name": "Huis Van Leeuwen",
+    "city": "Zwolle",
+    "category": "house",
+    "year": 1831,
+    "lat": 52.50417,
+    "lon": 6.10933
+  },
+  {
+    "id": "m0134",
+    "name": "Fort Kraaiennest",
+    "city": "Utrecht",
+    "category": "fort",
+    "year": 1780,
+    "lat": 52.05232,
+    "lon": 5.11018
+  },
+  {
+    "id": "m0135",
+    "name": "Huis Smit",
+    "city": "Haarlem",
+    "category": "house",
+    "year": 1449,
+    "lat": 52.38298,
+    "lon": 4.64348
+  },
+  {
+    "id": "m0136",
+    "name": "Fort Kraaiennest",
+    "city": "Utrecht",
+    "category": "fort",
+    "year": 1946,
+    "lat": 52.06444,
+    "lon": 5.15371
+  },
+  {
+    "id": "m0137",
+    "name": "Fort Groenendaal",
+    "city": "Leeuwarden",
+    "category": "fort",
+    "year": 1580,
+    "lat": 53.17205,
+    "lon": 5.79881
+  },
+  {
+    "id": "m0138",
+    "name": "Stenen brug",
+    "city": "Nijmegen",
+    "category": "bridge",
+    "year": 1765,
+    "lat": 51.85062,
+    "lon": 5.84432
+  },
+  {
+    "id": "m0139",
+    "name": "Huis Mulder",
+    "city": "Maastricht",
+    "category": "house",
+    "year": 1891,
+    "lat": 50.85856,
+    "lon": 5.70636
+  },
+  {
+    "id": "m0140",
+    "name": "Veenmonument",
+    "city": "Leeuwarden",
+    "category": "other",
+    "year": 1912,
+    "lat": 53.22987,
+    "lon": 5.82238
+  },
+  {
+    "id": "m0141",
+    "name": "Molen De Hoop",
+    "city": "Delft",
+    "category": "windmill",
+    "year": 1877,
+    "lat": 51.98267,
+    "lon": 4.33481
+  },
+  {
+    "id": "m0142",
+    "name": "Sint-Nicolaaskerk",
+    "city": "Groningen",
+    "category": "church",
+    "year": 1825,
+    "lat": 53.24737,
+    "lon": 6.57353
+  },
+  {
+    "id": "m0143",
+    "name": "Bevrijdingsmonument",
+    "city": "Haarlem",
+    "category": "other",
+    "year": 1770,
+    "lat": 52.35533,
+    "lon": 4.66401
+  },
+  {
+    "id": "m0144",
+    "name": "Molen De Ster",
+    "city": "Zwolle",
+    "category": "windmill",
+    "year": 1711,
+    "lat": 52.54717,
+    "lon": 6.06526
+  },
+  {
+    "id": "m0145",
+    "name": "Huis Smit",
+    "city": "Haarlem",
+    "category": "house",
+    "year": 1756,
+    "lat": 52.40117,
+    "lon": 4.60789
+  },
+  {
+    "id": "m0146",
+    "name": "Fort Kraaiennest",
+    "city": "Nijmegen",
+    "category": "fort",
+    "year": 1736,
+    "lat": 51.81825,
+    "lon": 5.82776
+  },
+  {
+    "id": "m0147",
+    "name": "Sint-Pieterskerk",
+    "city": "Haarlem",
+    "category": "church",
+    "year": 1727,
+    "lat": 52.36844,
+    "lon": 4.63798
+  },
+  {
+    "id": "m0148",
+    "name": "Gedenkmonument",
+    "city": "Zwolle",
+    "category": "other",
+    "year": 1906,
+    "lat": 52.51252,
+    "lon": 6.08247
+  },
+  {
+    "id": "m0149",
+    "name": "Huis Vos",
+    "city": "Maastricht",
+    "category": "house",
+    "year": 1697,
+    "lat": 50.84472,
+    "lon": 5.65311
+  },
+  {
+    "id": "m0150",
+    "name": "Huis De Wit",
+    "city": "Leiden",
+    "category": "house",
+    "year": 1690,
+    "lat": 52.16924,
+    "lon": 4.53467
+  },
+  {
+    "id": "m0151",
+    "name": "Sint-Servaaskerk",
+    "city": "Haarlem",
+    "category": "church",
+    "year": 1428,
+    "lat": 52.35921,
+    "lon": 4.6761
+  },
+  {
+    "id": "m0152",
+    "name": "Fort Schansveld",
+    "city": "Nijmegen",
+    "category": "fort",
+    "year": 1947,
+    "lat": 51.80326,
+    "lon": 5.87338
+  },
+  {
+    "id": "m0153",
+    "name": "Sint-Bavokerk",
+    "city": "Amsterdam",
+    "category": "church",
+    "year": 1528,
+    "lat": 52.37299,
+    "lon": 4.93092
+  },
+  {
+    "id": "m0154",
+    "name": "Vredesmonument",
+    "city": "Leiden",
+    "category": "other",
+    "year": 1408,
+    "lat": 52.16048,
+    "lon": 4.50885
+  },
+  {
+    "id": "m0155",
+    "name": "Huis Van Dam",
+    "city": "Leeuwarden",
+    "category": "house",
+    "year": 1716,
+    "lat": 53.22713,
+    "lon": 5.83595
+  },
+  {
+    "id": "m0156",
+    "name": "Sint-Pieterskerk",
+    "city": "Delft",
+    "category": "church",
+    "year": 1441,
+    "lat": 52.01302,
+    "lon": 4.32702
+  },
+  {
+    "id": "m0157",
+    "name": "Blauwe brug",
+    "city": "Groningen",
+    "category": "bridge",
+    "year": 1506,
+    "lat": 53.24345,
+    "lon": 6.55378
+  },
+  {
+    "id": "m0158",
+    "name": "Huis Bakker",
+    "city": "Groningen",
+    "category": "house",
+    "year": 1912,
+    "lat": 53.20802,
+    "lon": 6.56109
+  },
+  {
+    "id": "m0159",
+    "name": "Fort Bolwerk",
+    "city": "Delft",
+    "category": "fort",
+    "year": 1817,
+    "lat": 52.03694,
+    "lon": 4.34146
+  },
+  {
+    "id": "m0160",
+    "name": "Tolmonument",
+    "city": "Arnhem",
+    "category": "other",
+    "year": 1463,
+    "lat": 51.94612,
+    "lon": 5.92544
+  },
+  {
+    "id": "m0161",
+    "name": "Fort Schansveld",
+    "city": "Leeuwarden",
+    "category": "fort",
+    "year": 1669,
+    "lat": 53.20651,
+    "lon": 5.84011
+  },
+  {
+    "id": "m0162",
+    "name": "Huis Van Leeuwen",
+    "city": "Leiden",
+    "category": "house",
+    "year": 1636,
+    "lat": 52.16362,
+    "lon": 4.4981
+  },
+  {
+    "id": "m0163",
+    "name": "Huis Bakker",
+    "city": "Utrecht",
+    "category": "house",
+    "year": 1921,
+    "lat": 52.07645,
+    "lon": 5.12697
+  },
+  {
+    "id": "m0164",
+    "name": "Sint-Willibrorduskerk",
+    "city": "Zwolle",
+    "category": "church",
+    "year": 1897,
+    "lat": 52.51638,
+    "lon": 6.11677
+  },
+  {
+    "id": "m0165",
+    "name": "Huis Vos",
+    "city": "Amsterdam",
+    "category": "house",
+    "year": 1863,
+    "lat": 52.34717,
+    "lon": 4.92448
+  },
+  {
+    "id": "m0166",
+    "name": "Hoge brug",
+    "city": "Delft",
+    "category": "bridge",
+    "year": 1767,
+    "lat": 51.9935,
+    "lon": 4.35806
+  },
+  {
+    "id": "m0167",
+    "name": "Molen De Zwaan",
+    "city": "Haarlem",
+    "category": "windmill",
+    "year": 1469,
+    "lat": 52.36568,
+    "lon": 4.61901
+  },
+  {
+    "id": "m0168",
+    "name": "Sint-Willibrorduskerk",
+    "city": "Arnhem",
+    "category": "church",
+    "year": 1833,
+    "lat": 51.95618,
+    "lon": 5.87665
+  },
+  {
+    "id": "m0169",
+    "name": "Sint-Servaaskerk",
+    "city": "Maastricht",
+    "category": "church",
+    "year": 1579,
+    "lat": 50.87168,
+    "lon": 5.67531
+  },
+  {
+    "id": "m0170",
+    "name": "Huis De Wit",
+    "city": "Groningen",
+    "category": "house",
+    "year": 1713,
+    "lat": 53.22213,
+    "lon": 6.56301
+  },
+  {
+    "id": "m0171",
+    "name": "Molen De Eendracht",
+    "city": "Rotterdam",
+    "category": "windmill",
+    "year": 1716,
+    "lat": 51.96058,
+    "lon": 4.50367
+  },
+  {
+    "id": "m0172",
+    "name": "Stenen brug",
+    "city": "Leiden",
+    "category": "bridge",
+    "year": 1902,
+    "lat": 52.12347,
+    "lon": 4.4666
+  },
+  {
+    "id": "m0173",
+    "name": "Fort Waterrijk",
+    "city": "Amsterdam",
+    "category": "fort",
+    "year": 1958,
+    "lat": 52.37727,
+    "lon": 4.88954
+  },
+  {
+    "id": "m0174",
+    "name": "Houten brug",
+    "city": "Utrecht",
+    "category": "bridge",
+    "year": 1857,
+    "lat": 52.12268,
+    "lon": 5.14636
+  },
+  {
+    "id": "m0175",
+    "name": "Grensmonument",
+    "city": "Arnhem",
+    "category": "other",
+    "year": 1412,
+    "lat": 52.02194,
+    "lon": 5.92761
+  },
+  {
+    "id": "m0176",
+    "name": "Huis Van Dam",
+    "city": "Delft",
+    "category": "house",
+    "year": 1809,
+    "lat": 51.97467,
+    "lon": 4.37348
+  },
+  {
+    "id": "m0177",
+    "name": "Fort Schansveld",
+    "city": "Arnhem",
+    "category": "fort",
+    "year": 1632,
+    "lat": 51.96954,
+    "lon": 5.92664
+  },
+  {
+    "id": "m0178",
+    "name": "Fort Kraaiennest",
+    "city": "Maastricht",
+    "category": "fort",
+    "year": 1513,
+    "lat": 50.81368,
+    "lon": 5.65453
+  },
+  {
+    "id": "m0179",
+    "name": "Molen De Gans",
+    "city": "Maastricht",
+    "category": "windmill",
+    "year": 1522,
+    "lat": 50.83563,
+    "lon": 5.66299
+  },
+  {
+    "id": "m0180",
+    "name": "Molen De Eendracht",
+    "city": "Arnhem",
+    "category": "windmill",
+    "year": 1928,
+    "lat": 51.97687,
+    "lon": 5.9202
+  },
+  {
+    "id": "m0181",
+    "name": "IJzeren brug",
+    "city": "Rotterdam",
+    "category": "bridge",
+    "year": 1914,
+    "lat": 51.91028,
+    "lon": 4.48729
+  },
+  {
+    "id": "m0182",
+    "name": "Waterschapsmonument",
+    "city": "Rotterdam",
+    "category": "other",
+    "year": 1439,
+    "lat": 51.96212,
+    "lon": 4.48224
+  },
+  {
+    "id": "m0183",
+    "name": "Blauwe brug",
+    "city": "Zwolle",
+    "category": "bridge",
+    "year": 1884,
+    "lat": 52.52569,
+    "lon": 6.09276
+  },
+  {
+    "id": "m0184",
+    "name": "Gedenkmonument",
+    "city": "Maastricht",
+    "category": "other",
+    "year": 1470,
+    "lat": 50.82245,
+    "lon": 5.72948
+  },
+  {
+    "id": "m0185",
+    "name": "Kleine brug",
+    "city": "Arnhem",
+    "category": "bridge",
+    "year": 1730,
+    "lat": 51.98017,
+    "lon": 5.89251
+  },
+  {
+    "id": "m0186",
+    "name": "Huis Smit",
+    "city": "Arnhem",
+    "category": "house",
+    "year": 1628,
+    "lat": 51.96901,
+    "lon": 5.90492
+  },
+  {
+    "id": "m0187",
+    "name": "Grensmonument",
+    "city": "Leeuwarden",
+    "category": "other",
+    "year": 1858,
+    "lat": 53.2214,
+    "lon": 5.82078
+  },
+  {
+    "id": "m0188",
+    "name": "Gedenkmonument",
+    "city": "Rotterdam",
+    "category": "other",
+    "year": 1825,
+    "lat": 51.88632,
+    "lon": 4.50035
+  },
+  {
+    "id": "m0189",
+    "name": "Molen De Zwaan",
+    "city": "Utrecht",
+    "category": "windmill",
+    "year": 1739,
+    "lat": 52.07549,
+    "lon": 5.14072
+  },
+  {
+    "id": "m0190",
+    "name": "Molen De Gans",
+    "city": "Leeuwarden",
+    "category": "windmill",
+    "year": 1677,
+    "lat": 53.19674,
+    "lon": 5.78884
+  },
+  {
+    "id": "m0191",
+    "name": "Sint-Maartenskerk",
+    "city": "Groningen",
+    "category": "church",
+    "year": 1798,
+    "lat": 53.22246,
+    "lon": 6.53671
+  },
+  {
+    "id": "m0192",
+    "name": "Sint-Willibrorduskerk",
+    "city": "Haarlem",
+    "category": "church",
+    "year": 1845,
+    "lat": 52.38272,
+    "lon": 4.61962
+  },
+  {
+    "id": "m0193",
+    "name": "Huis Smit",
+    "city": "Nijmegen",
+    "category": "house",
+    "year": 1817,
+    "lat": 51.80968,
+    "lon": 5.83819
+  },
+  {
+    "id": "m0194",
+    "name": "Huis Bakker",
+    "city": "Rotterdam",
+    "category": "house",
+    "year": 1485,
+    "lat": 51.92412,
+    "lon": 4.46755
+  },
+  {
+    "id": "m0195",
+    "name": "Sint-Nicolaaskerk",
+    "city": "Utrecht",
+    "category": "church",
+    "year": 1924,
+    "lat": 52.07804,
+    "lon": 5.15602
+  },
+  {
+    "id": "m0196",
+    "name": "Huis Vos",
+    "city": "Delft",
+    "category": "house",
+    "year": 1649,
+    "lat": 52.03986,
+    "lon": 4.36271
+  },
+  {
+    "id": "m0197",
+    "name": "Molen De Zwaan",
+    "city": "Zwolle",
+    "category": "windmill",
+    "year": 1931,
+    "lat": 52.48624,
+    "lon": 6.09063
+  },
+  {
+    "id": "m0198",
+    "name": "Sint-Servaaskerk",
+    "city": "Utrecht",
+    "category": "church",
+    "year": 1650,
+    "lat": 52.05721,
+    "lon": 5.14065
+  },
+  {
+    "id": "m0199",
+    "name": "Molen De Ster",
+    "city": "Leiden",
+    "category": "windmill",
+    "year": 1900,
+    "lat": 52.12952,
+    "lon": 4.51838
+  },
+  {
+    "id": "m0200",
+    "name": "Molen Het Lam",
+    "city": "Arnhem",
+    "category": "windmill",
+    "year": 1645,
+    "lat": 51.95927,
+    "lon": 5.9065
+  }
+]
