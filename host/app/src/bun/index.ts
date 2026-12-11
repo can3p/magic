@@ -28,7 +28,7 @@ import {
   type Registry,
 } from "../../../../core/contracts.ts";
 import { CoreClient } from "../../../core-client.ts";
-import { answerConfirm, deleteWithConfirm, onAppDeleted, type ShowDialog } from "../../../delete.ts";
+import { answerConfirm, onAppDeleted, requestDelete, type ShowDialog } from "../../../delete.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
 import { Hotkeys, normalizeHotkey } from "../../../hotkeys.ts";
 import {
@@ -71,6 +71,9 @@ import launcherHtml from "../launcher/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 const REPORT = process.env.MAGIC_HOST_REPORT === "1";
+// The report-cmd hook (it deletes apps without a dialog) needs the build-time flag file as well as REPORT.
+const CI_HOOKS =
+  REPORT && existsSync(`${process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`}/ci-hooks.flag`);
 const P = paths();
 mkdirSync(P.dataDir, { recursive: true });
 
@@ -246,15 +249,17 @@ const existingStubFolders = () =>
   existsSync(STUBS) ? readdirSync(STUBS).filter((f) => f.endsWith(".app")) : [];
 
 /** Delete from the host's own UI: confirm naming the app and the Trash, then app.delete. */
-async function deleteApp(name: string) {
-  const app = apps.find((a) => a.name === name);
-  if (!app) return;
-  try {
-    await deleteWithConfirm(app, showDialog, (m, p) => core.request(m, p));
-  } catch (e) {
-    log(`delete ${name}: ${e}`);
-    void Utils.showNotification({ title: "Magic", body: `Could not delete ${app.title}: ${e}` });
-  }
+function deleteApp(name: string) {
+  return requestDelete(
+    name,
+    () => apps,
+    showDialog,
+    (m, p) => core.request(m, p),
+    (msg, title) => {
+      log(msg);
+      void Utils.showNotification({ title: "Magic", body: `Could not delete ${title}` });
+    },
+  );
 }
 
 /** Launcher: change an app's pins (Show in Spotlight, hotkey) through the core. */
@@ -663,7 +668,7 @@ async function main() {
   // In the CI run the updater starts only after the self-check has written its result.
   if (REPORT) {
     void selfCheck().finally(startUpdater);
-    void reportCommands();
+    if (CI_HOOKS) void reportCommands();
   } else startUpdater();
 }
 

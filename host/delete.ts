@@ -100,3 +100,24 @@ export async function onAppDeleted(
     if (!(await d.clearPartition(ev.id))) d.log?.(`app.deleted ${ev.name}: partition storage not cleared`);
   });
 }
+
+/**
+ * Every Delete in the host's UI (launcher button, menu bar item) goes through here: look the app up, confirm
+ * in the native dialog, and only then send `app.delete`. An unknown app does nothing.
+ */
+export async function requestDelete(
+  name: string,
+  apps: () => Pick<AppSummary, "name" | "title">[],
+  show: ShowDialog,
+  request: Request,
+  onError: (msg: string, title: string) => void,
+): Promise<boolean> {
+  const app = apps().find((a) => a.name === name);
+  if (!app) return false;
+  try {
+    return await deleteWithConfirm(app, show, request);
+  } catch (e) {
+    onError(`delete ${name}: ${e}`, app.title);
+    return false;
+  }
+}

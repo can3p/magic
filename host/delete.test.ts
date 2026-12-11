@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { answerConfirm, deleteDialog, deleteWithConfirm, onAppDeleted, type ShowDialog } from "./delete.ts";
+import { answerConfirm, deleteWithConfirm, onAppDeleted, requestDelete, type ShowDialog } from "./delete.ts";
 
 type Call = [string, unknown];
 const recorder = () => {
@@ -67,7 +67,6 @@ describe("deleteWithConfirm (Delete in the launcher and menu bar)", () => {
     expect(shown?.title).toContain("World Clock");
     expect(`${shown?.detail}`).toContain("Trash");
     expect(r.calls).toEqual([["app.delete", { name: "clock" }]]);
-    expect(deleteDialog(clock).action).toBe("Delete");
   });
 
   test("Cancel deletes nothing", async () => {
@@ -100,5 +99,47 @@ describe("onAppDeleted", () => {
     expect(seen).toEqual(["stub:id1", "hotkey:clock", "window:clock", "partition:id1"]);
     expect(logs.some((l) => l.includes("disk"))).toBe(true);
     expect(logs.some((l) => l.includes("not cleared"))).toBe(true);
+  });
+});
+
+describe("requestDelete (launcher POST /delete and the menu's Delete… both call it)", () => {
+  const list = () => [{ name: "clock", title: "World Clock" }];
+  test("shows the confirm first; app.delete is sent only after the Delete button", async () => {
+    const r = recorder();
+    const order: string[] = [];
+    const done = await requestDelete(
+      "clock",
+      list,
+      async () => {
+        order.push(`dialog(calls so far: ${r.calls.length})`);
+        return { response: 0 };
+      },
+      r.request as never,
+      () => {},
+    );
+    expect(done).toBe(true);
+    expect(order).toEqual(["dialog(calls so far: 0)"]);
+    expect(r.calls).toEqual([["app.delete", { name: "clock" }]]);
+  });
+
+  test("Cancel, a failing dialog and an unknown app never send app.delete", async () => {
+    const errors: string[] = [];
+    for (const [name, show] of [
+      ["clock", click(1)],
+      [
+        "clock",
+        (async () => {
+          throw new Error("no ui");
+        }) as ShowDialog,
+      ],
+      ["ghost", click(0)],
+    ] as const) {
+      const r = recorder();
+      expect(await requestDelete(name, list, show, r.request as never, (m) => void errors.push(m))).toBe(
+        false,
+      );
+      expect(r.calls).toEqual([]);
+    }
+    expect(errors).toHaveLength(1);
   });
 });

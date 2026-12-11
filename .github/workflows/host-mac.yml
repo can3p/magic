@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 45
     env:
       MAGIC_FEED: http://localhost:8765
+      MAGIC_CI_HOOKS: "1"
       OUT: ${{ github.workspace }}/host-out
       MAGIC_DATA_DIR: ${{ github.workspace }}/host-run/data
       MAGIC_APPS_DIR: ${{ github.workspace }}/host-run/apps
