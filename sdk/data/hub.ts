@@ -34,6 +34,9 @@ export type Ds = {
   version: Signal<string | number | undefined>;
   ids: Signal<Set<string> | null>;
   inflight?: Promise<void>;
+  /** A linked source (`as` in app.json) rather than a bundled dataset: `version` counts loads, `error` says why it has no rows. */
+  linked?: boolean;
+  error: Signal<string | undefined>;
 };
 
 export type Hub = {
@@ -45,6 +48,9 @@ export type Hub = {
   sqlReady: Signal<boolean>;
   db?: Db;
   sqlStarted?: Promise<void>;
+  /** True once app.json has been read and its linked sources registered (query() waits for it). */
+  linkedReady: Signal<boolean>;
+  linkedStarted?: boolean;
   /** The docs map and generation last written to each collection table. */
   synced: Map<string, { docs: Map<string, Json>; gen: number }>;
   /** query() results by statement and parameters, so a component calling it every render shares one. */
@@ -112,6 +118,7 @@ function createHub(transport: DataTransport): Hub {
     dsets: new Map(),
     catalog: signal(0),
     sqlReady: signal(false),
+    linkedReady: signal(false),
     synced: new Map(),
     queries: new Map(),
   };
@@ -175,7 +182,7 @@ export function col(h: Hub, name: string): Col {
 export function ds(h: Hub, name: string): Ds {
   let d = h.dsets.get(name);
   if (!d) {
-    d = { name, version: signal(undefined), ids: signal(null) };
+    d = { name, version: signal(undefined), ids: signal(null), error: signal(undefined) };
     h.dsets.set(name, d);
     h.catalog.value++;
   }

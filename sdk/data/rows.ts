@@ -101,9 +101,14 @@ export function jsonTable(meta: DatasetJson, text: string): Table {
   const data: unknown = JSON.parse(text);
   if (!Array.isArray(data))
     throw new Error(`dataset ${meta.name}: the JSON file must be an array of objects`);
-  const columns: string[] = [];
-  const seen = new Set<string>();
-  for (const o of data as Record<string, unknown>[]) {
+  return objectsTable(meta, data as Record<string, unknown>[]);
+}
+
+/** A table from flat objects; `columns` fixes the column order (else the keys in order of appearance). */
+export function objectsTable(meta: DatasetJson, data: Record<string, unknown>[], names?: string[]): Table {
+  const columns: string[] = names ? [...names] : [];
+  const seen = new Set<string>(columns);
+  for (const o of data) {
     for (const k of Object.keys(o)) {
       if (!seen.has(k)) {
         seen.add(k);
@@ -111,7 +116,7 @@ export function jsonTable(meta: DatasetJson, text: string): Table {
       }
     }
   }
-  const raw = (data as Record<string, unknown>[]).map((o) =>
+  const raw = data.map((o) =>
     columns.map((c) => {
       const v = o[c];
       return typeof v === "boolean" ? Number(v) : v;
