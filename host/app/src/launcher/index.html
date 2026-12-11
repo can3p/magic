@@ -6,12 +6,17 @@
     <style>
       body { font: 14px -apple-system, system-ui, sans-serif; margin: 0; padding: 20px; color: #222; background: #fafafa; }
       h1 { font-size: 20px; margin: 0 0 16px; }
-      .app { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #ddd; }
+      .app { padding: 12px 0; border-top: 1px solid #ddd; }
       .info { flex: 1; min-width: 0; }
       .title { font-weight: 600; }
       .desc { color: #666; font-size: 13px; }
       .state { color: #2a7; font-size: 12px; }
       button { font: inherit; padding: 4px 12px; }
+      .row { display: flex; align-items: center; gap: 12px; width: 100%; }
+      .more { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: #666; }
+      .more input[type="text"] { font: inherit; width: 120px; padding: 2px 6px; }
+      .problem { color: #c33; font-size: 12px; }
+      .danger { color: #c33; }
       footer { margin-top: 20px; padding-top: 12px; border-top: 1px solid #ddd; color: #666; font-size: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       #version { font-weight: 600; }
       #status { flex: 1; }
@@ -22,6 +27,7 @@
   <body>
     <h1>Magic</h1>
     <div id="apps"></div>
+    <div id="msg" class="problem"></div>
     <p id="empty" hidden>No apps yet. Ask your agent to build one.</p>
     <footer id="footer">
       <div id="version"></div>
@@ -61,14 +67,58 @@
             quit.textContent = "Quit";
             quit.disabled = !a.open;
             quit.onclick = () => post("/quit/" + a.name);
-            row.append(info, open, quit);
+            const main = document.createElement("div");
+            main.className = "row";
+            main.append(info, open, quit);
+
+            const more = document.createElement("div");
+            more.className = "more";
+            const spot = document.createElement("label");
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.className = "spotlight";
+            box.checked = !!a.pins?.spotlight;
+            box.onchange = () => pin(a.name, { spotlight: box.checked });
+            spot.append(box, " Show in Spotlight");
+            const key = document.createElement("input");
+            key.type = "text";
+            key.className = "hotkey";
+            key.placeholder = "Hotkey, e.g. Cmd+Alt+P";
+            key.value = a.pins?.hotkey ?? "";
+            const setKey = document.createElement("button");
+            setKey.textContent = "Set hotkey…";
+            setKey.onclick = () => pin(a.name, { hotkey: key.value });
+            const del = document.createElement("button");
+            del.textContent = "Delete…";
+            del.className = "danger";
+            del.onclick = () => post("/delete/" + a.name);
+            more.append(spot, key, setKey, del);
+            row.append(main, more);
+            if (a.hotkeyProblem) {
+              const p = document.createElement("div");
+              p.className = "problem";
+              p.textContent = a.hotkeyProblem;
+              row.append(p);
+            }
             return row;
           }),
         );
       }
-      async function refresh() {
+      async function pin(name, body) {
+        const r = await fetch(base + "/pin/" + name, { method: "POST", body: JSON.stringify(body) });
+        const { problem } = await r.json();
+        document.getElementById("msg").textContent = problem ?? "";
+        refresh(true);
+      }
+      let shown = "";
+      async function refresh(force) {
         try {
-          render(await (await fetch(base + "/apps")).json());
+          const text = await (await fetch(base + "/apps")).text();
+          // Don't rebuild the rows under a half-typed hotkey, or when nothing changed.
+          const typing = document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type === "text";
+          if (!force && (text === shown || typing)) return;
+          shown = text;
+          render(JSON.parse(text));
         } catch {}
       }
       const updateBtn = document.getElementById("update");
