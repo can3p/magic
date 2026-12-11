@@ -17,6 +17,7 @@ import {
 } from "../core/contracts.ts";
 import { type CheckPage, runChecks } from "./checks.ts";
 import { makeForkData, makeLiveData } from "./data.ts";
+import { recordDrafts, restoreDrafts } from "./drafts.ts";
 import { track } from "./generation.ts";
 import { describe, findByName, snapshot } from "./snapshot.ts";
 
@@ -463,6 +464,11 @@ export function install(env: Env): Connection {
     try {
       const scroll = { x: win.scrollX ?? 0, y: win.scrollY ?? 0 };
       const focus = focusOf();
+      const drafts = recordDrafts(win.document);
+      const touched = new Set<Element>();
+      const mark = (e: Event) => void (e.target && touched.add(e.target as Element));
+      gen.originals.addEventListener.call(win, "input", mark, true);
+      gen.originals.addEventListener.call(win, "change", mark, true);
       for (const fn of disposers.splice(0)) {
         try {
           fn();
@@ -475,6 +481,9 @@ export function install(env: Env): Connection {
       await importModule(`/${entry}?${VERSION_PARAM}=${encodeURIComponent(newRev)}`);
       await settle();
       win.scrollTo?.(scroll.x, scroll.y);
+      win.removeEventListener("input", mark, true);
+      win.removeEventListener("change", mark, true);
+      restoreDrafts(win, drafts, touched);
       restoreFocus(focus);
       conn.send({ t: "swapped", rev: newRev, ok: true });
     } catch (e) {
