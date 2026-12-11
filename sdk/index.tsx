@@ -1,0 +1,70 @@
+/** @jsxImportSource preact */
+// The SDK, imported by apps as "magic". render(App) mounts the app; the components are in ui.tsx,
+// store() in store.ts. Built by sdk/build.ts into the lib dir (see sdk/REFERENCE.md for the app side).
+
+import { Component, type ComponentChildren, type ComponentType, render as mount } from "preact";
+import type { RuntimeGlobal } from "../core/contracts.ts";
+import { CSS, STYLE_ID } from "./style.ts";
+
+export { computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
+export type { ComponentChildren, ComponentType } from "preact";
+export { useEffect, useRef, useState } from "preact/hooks";
+export { store } from "./store.ts";
+export type { ButtonVariant, SelectOption } from "./ui.tsx";
+export {
+  Button,
+  Card,
+  Checkbox,
+  Heading,
+  List,
+  NumberInput,
+  Page,
+  Row,
+  Select,
+  Spacer,
+  Stack,
+  Text,
+  TextInput,
+} from "./ui.tsx";
+
+class ErrorBoundary extends Component<{ children?: ComponentChildren }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    (globalThis as { __magic?: RuntimeGlobal }).__magic?.reportError(error, "render");
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <p role="alert" class="magic-error">
+          This app hit an error. The app's logs have the details.
+        </p>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function injectStyle(): void {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = CSS;
+  document.head.append(style);
+}
+
+/** Mounts the app into document.body. Call it once, from the entry module. */
+export function render(App: ComponentType): void {
+  injectStyle();
+  mount(
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>,
+    document.body,
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "todo",
+  "title": "To-do",
+  "description": "A list of things to do, kept between runs",
+  "window": { "width": 400, "height": 560 }
+}

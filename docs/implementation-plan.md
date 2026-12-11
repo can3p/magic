@@ -57,7 +57,7 @@ task, so a new session knows exactly where things stand.
   or after a task has failed twice. How is the `run-milestone` skill; closing is the `close-milestone`
   skill.
 - **Subagents** read only their prompt, `AGENTS.md`, and the files they own. They run no git commands.
-  Their reply is at most 12 lines: `DONE | BLOCKED <id>`, `files:`, `tests:`, `bugs:`, `needs:`. No code
+  Their reply is at most 12 lines: `DONE | BLOCKED <id>`, `files:`, `tests:`, `bugs:`, `needs:`, `unsure:`. No code
   or logs.
 - **Parallel by construction.** Tasks that own disjoint files run in one dispatch, each in its own git
   worktree when it builds or tests the whole tree. A contract task (shared types, protocols, a

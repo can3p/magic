@@ -1,0 +1,9 @@
+{
+  "name": "magic-host",
+  "private": true,
+  "version": "0.0.0-dev",
+  "type": "module",
+  "scripts": {
+    "bundle": "bun build ../../core/main.ts --target=bun --outfile bundle/core.js && bun build ../../cli/magic.ts --target=bun --outfile bundle/cli/magic.js && bun ../../sdk/build.ts bundle/lib"
+  }
+}

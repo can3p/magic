@@ -1,0 +1,172 @@
+# Build the Magic host as 0.0.1 and 0.0.2 on a macOS runner, install 0.0.1, and check the core,
+# launcher, an app window, window-frame persistence and the self-update to 0.0.2 from a local feed laid out
+# like GitHub Releases' latest/download. Results: report.json and screenshots, uploaded as an artifact.
+name: Host (macOS)
+
+# The only check of the Electrobun code (Linux CI can't run it): PRs that touch the host, or by hand.
+on:
+  pull_request:
+    paths: ["host/**", ".github/workflows/host-mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      MAGIC_FEED: http://localhost:8765
+      OUT: ${{ github.workspace }}/host-out
+      MAGIC_DATA_DIR: ${{ github.workspace }}/host-run/data
+      MAGIC_APPS_DIR: ${{ github.workspace }}/host-run/apps
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bun version from package.json
+        run: |
+          echo "BUN_VERSION=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install Hutch
+        run: |
+          installer="$RUNNER_TEMP/install-hutch.sh"
+          curl --proto '=https' --tlsv1.2 -fsSL https://hutch.blackboard.sh/hutch/install.sh -o "$installer"
+          sh "$installer" --channel production --no-modify-path
+          echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+          mkdir -p "$OUT"
+      - run: bun install
+      - name: Build 0.0.1 and 0.0.2 (stable channel)
+        working-directory: host/app
+        run: |
+          hutch --version | tee "$OUT/versions.txt"
+          bun run bundle 2>&1 | tee "$OUT/bundle.log"
+          MAGIC_VERSION=0.0.1 hutch electrobun build --env=stable 2>&1 | tee "$OUT/build-1.log"
+          app=$(find build -maxdepth 4 -name '*.app' -type d | head -1)
+          echo "app: $app" >> "$OUT/versions.txt"
+          mkdir -p "$RUNNER_TEMP/built" && ditto "$app" "$RUNNER_TEMP/built/$(basename "$app")"
+          echo "BUILT_APP=$RUNNER_TEMP/built/$(basename "$app")" >> "$GITHUB_ENV"
+          ls -la artifacts > "$OUT/artifacts-1.txt"
+          rm -rf artifacts build
+          MAGIC_VERSION=0.0.2 hutch electrobun build --env=stable 2>&1 | tee "$OUT/build-2.log"
+          ls -la artifacts > "$OUT/artifacts-2.txt"
+          # GitHub Releases serves latest/download/<file> with flat names: serve artifacts/ flat the same way.
+          mkdir -p "$RUNNER_TEMP/feed" && cp artifacts/* "$RUNNER_TEMP/feed/"
+          (cd "$RUNNER_TEMP/feed" && nohup python3 -m http.server 8765 > "$OUT/feed.log" 2>&1 &)
+          sleep 1; curl -fsS "$MAGIC_FEED/" > /dev/null && echo "feed up"
+      - name: Seed apps
+        run: |
+          mkdir -p "$MAGIC_DATA_DIR" "$MAGIC_APPS_DIR"
+          if [ -d examples/pomodoro ]; then
+            cp -R examples/pomodoro "$MAGIC_APPS_DIR/pomodoro"
+            (cd "$MAGIC_APPS_DIR/pomodoro" && git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm seed)
+          else
+            echo "examples/pomodoro missing: no app to open" | tee "$OUT/seed.txt"
+          fi
+      - name: Install 0.0.1, stop everything, start the installed app
+        run: |
+          # The built .app is a self-extracting installer. Run it once, wait until it is done, stop every
+          # process it left, and only then start the installed app (S0 hit UpdatePreparationBusy when the
+          # installer still held the updater's lock).
+          exe=$(defaults read "$BUILT_APP/Contents/Info" CFBundleExecutable)
+          ("$BUILT_APP/Contents/MacOS/$exe" > "$OUT/install.log" 2>&1 &)
+          for _ in $(seq 1 120); do grep -q 'Installation completed' "$OUT/install.log" && break; sleep 1; done
+          sleep 5
+          echo "--- processes after install"; ps axo pid,ppid,command | grep -i '/Magic' | grep -v grep || true
+          pkill -f 'Magic.app' || true; sleep 3; pkill -9 -f 'Magic.app' || true; sleep 1
+          rm -rf "$MAGIC_DATA_DIR"/* 2>/dev/null || true
+          installed=$(find "$HOME/Applications" /Applications "$HOME/Library/Application Support" -maxdepth 3 -name 'Magic*.app' -type d 2>/dev/null | grep -v "$RUNNER_TEMP/built" | head -1)
+          echo "installed app: ${installed:-none (falling back to the built app)}" | tee "$OUT/installed.txt"
+          APP="${installed:-$BUILT_APP}"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          exe=$(defaults read "$APP/Contents/Info" CFBundleExecutable)
+          (MAGIC_HOST_REPORT=1 "$APP/Contents/MacOS/$exe" > "$OUT/app-1.log" 2>&1 &)
+          for _ in $(seq 1 90); do
+            if grep -q UpdatePreparationBusy "$MAGIC_DATA_DIR"/host-report*.json 2>/dev/null; then
+              echo "--- lock holders"; find "$HOME/Library/Application Support" -name '.electrobun-prepare.lock' -exec lsof {} \; 2>/dev/null
+              ps axo pid,ppid,command | grep -i magic | grep -v grep; break
+            fi
+            [ -f "$MAGIC_DATA_DIR/host-report-0.0.1.json" ] && grep -q '"selfCheckDone"' "$MAGIC_DATA_DIR/host-report-0.0.1.json" && break
+            sleep 1
+          done
+          sleep 8
+          screencapture -x "$OUT/windows.png" || true
+          cp "$MAGIC_DATA_DIR/host-report-0.0.1.json" "$OUT/host-report-0.0.1.json" 2>/dev/null || true
+          cp "$MAGIC_DATA_DIR/registry.json" "$OUT/registry-before-update.json" 2>/dev/null || true
+          ls -la "$MAGIC_DATA_DIR" > "$OUT/data-dir.txt" 2>&1 || true
+      - name: Agent path into the installed app (magic mcp, and the .mcpb launcher)
+        run: |
+          bun_bin=$(find "$APP" -type f -name bun -perm -u+x | head -1)
+          magic_js=$(find "$APP" -type f -path '*cli/magic.js' | head -1)
+          echo "bun: $bun_bin  magic.js: $magic_js" | tee "$OUT/mcp-paths.txt"
+          ok_a=false; ok_b=false
+          if [ -n "$bun_bin" ] && [ -n "$magic_js" ]; then
+            "$bun_bin" "$GITHUB_WORKSPACE/host/mcp-probe.ts" "$bun_bin" "$magic_js" mcp > "$OUT/mcp-direct.json" 2> "$OUT/mcp-direct.err" \
+              && grep -q pomodoro "$OUT/mcp-direct.json" && ok_a=true
+            # the .mcpb: built by cli/install.ts for the installed paths, unzipped, its launcher run with /bin/sh
+            bun -e "import { buildMcpb } from '$GITHUB_WORKSPACE/cli/install.ts'; import { writeFileSync } from 'node:fs'; writeFileSync('$OUT/magic.mcpb', buildMcpb(process.argv[1], process.argv[2], '0.0.1'));" "$bun_bin" "$magic_js"
+            rm -rf "$RUNNER_TEMP/mcpb" && mkdir "$RUNNER_TEMP/mcpb" && unzip -q "$OUT/magic.mcpb" -d "$RUNNER_TEMP/mcpb"
+            ls -l "$RUNNER_TEMP/mcpb/server" > "$OUT/mcpb-ls.txt"
+            "$bun_bin" "$GITHUB_WORKSPACE/host/mcp-probe.ts" /bin/sh "$RUNNER_TEMP/mcpb/server/magic.sh" > "$OUT/mcp-mcpb.json" 2> "$OUT/mcp-mcpb.err" \
+              && grep -q pomodoro "$OUT/mcp-mcpb.json" && ok_b=true
+          fi
+          jq -n --argjson a "$ok_a" --argjson b "$ok_b" '{mcpDirect: $a, mcpbLauncher: $b}' > "$OUT/mcp-checks.json"
+          # the host applies the update only after this file exists
+          touch "$MAGIC_DATA_DIR/allow-apply"
+          cat "$OUT/mcp-checks.json"; tail -n 5 "$OUT/mcp-direct.err" "$OUT/mcp-mcpb.err" 2>/dev/null || true
+      - name: Wait for the update to 0.0.2
+        run: |
+          for _ in $(seq 1 240); do
+            [ "$(jq -r '.version.version // empty' "$MAGIC_DATA_DIR/host-report-0.0.2.json" 2>/dev/null)" = "0.0.2" ] && break
+            sleep 1
+          done
+          sleep 5
+          screencapture -x "$OUT/after-update.png" || true
+          cp "$MAGIC_DATA_DIR"/host-report*.json "$MAGIC_DATA_DIR"/host.log "$OUT/" 2>/dev/null || true
+          defaults read "$APP/Contents/Info" CFBundleShortVersionString > "$OUT/installed-version.txt" 2>&1 || true
+      - name: Check and write report.json
+        run: |
+          for f in "$OUT"/host-report*.json; do echo "--- $f"; jq . "$f" 2>&1 | head -n 200; done
+          echo "--- host.log"; head -n 200 "$OUT/host.log" 2>&1 || true
+          r1="$OUT/host-report-0.0.1.json"; r2="$OUT/host-report-0.0.2.json"
+          j() { jq -r "$1" "$2" 2>/dev/null || echo null; }
+          socket=false; [ -S "$MAGIC_DATA_DIR/core.sock" ] && socket=true
+          pomodoro=false; [ -d "$MAGIC_APPS_DIR/pomodoro" ] && pomodoro=true
+          app=$(j '.moved.app // empty' "$r1")
+          port=$(j '.apps[0].port // empty' "$r1")
+          portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
+          open=$(j '.moved.openBeforeClose // false' "$r1")
+          persisted=$(j '.moved.persisted // false' "$r1")
+          reopened=$(j '.moved.reopenedWhereLeft // false' "$r1")
+          mcp=$(cat "$OUT/mcp-checks.json" 2>/dev/null || echo '{}')
+          jq -n \
+            --argjson socket "$socket" --argjson pomodoro "$pomodoro" --argjson portAnswers "$portok" \
+            --arg open "$open" --arg launcher "$(j '.launcher.shown // false' "$r1")" \
+            --arg persisted "$persisted" --arg reopened "$reopened" --argjson mcp "$mcp" \
+            --arg v1 "$(j '.version.version // empty' "$r1")" --arg v2 "$(j '.version.version // empty' "$r2")" \
+            --arg check "$(j '.updaterCheck.updateAvailable // empty' "$r1")" \
+            --slurpfile nums "$r1" --arg installed "$(cat "$OUT/installed-version.txt" 2>/dev/null)" \
+            '{ checks: {
+                 coreSocketExists: $socket,
+                 launcherShown: ($launcher == "true"),
+                 appSeeded: $pomodoro,
+                 appPortAnswers: $portAnswers,
+                 appRuntimeConnected: ($open == "true"),
+                 windowFramePersisted: ($persisted == "true"),
+                 windowReopensWhereLeft: ($reopened == "true"),
+                 mcpDirect: ($mcp.mcpDirect // false),
+                 mcpbLauncher: ($mcp.mcpbLauncher // false),
+                 updateFound: ($check == "true"),
+                 updatedTo002: ($v2 == "0.0.2")
+               },
+               detail: { versionBefore: $v1, versionAfter: $v2, windowNumbers: ($nums[0].moved // null), installedVersion: $installed } }' > "$OUT/report.json"
+          cat "$OUT/report.json"
+          echo "--- app log"; tail -n 60 "$OUT/app-1.log" || true
+          echo "--- host log"; tail -n 60 "$OUT/host.log" || true
+          jq -e '.checks | all' "$OUT/report.json" > /dev/null
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-mac
+          path: host-out/

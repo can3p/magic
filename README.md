@@ -11,4 +11,7 @@ its state.
 - Share apps through public and private marketplaces.
 - Installs from a `.dmg`, updates itself. macOS first.
 
-Status: planning. See [the brief](docs/brief.md) and [the plan](docs/implementation-plan.md).
+Quick start: [install Magic](docs/guide/install.md), [connect an agent](docs/guide/connect-agent.md), then
+[build your first app](docs/guide/first-app.md). All guides are in [the feature list](docs/features.md).
+
+Status: M1, the walking skeleton, in progress. See [the brief](docs/brief.md) and [the plan](docs/implementation-plan.md).

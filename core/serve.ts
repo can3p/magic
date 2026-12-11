@@ -1,0 +1,146 @@
+// One Bun.serve per app, on 127.0.0.1 and the app's own port: the generated index.html, the app's files
+// (TS/TSX/JSX transpiled per request), /lib/ and the runtime WebSocket. Never imports or runs app code.
+import { realpath, stat } from "node:fs/promises";
+import { join, sep } from "node:path";
+import {
+  type AppJson,
+  appOrigin,
+  indexHtml,
+  isAppPath,
+  LIB_PREFIX,
+  RESOLVE_EXTENSIONS,
+  RUNTIME_WS_PATH,
+} from "./contracts.ts";
+import type { Hub } from "./hub.ts";
+import { isTranspiled, transpile } from "./transpile.ts";
+
+export type AppServerOptions = {
+  name: string;
+  appDir: string;
+  libDir: string;
+  hub: Hub;
+  readAppJson: () => Promise<AppJson>;
+};
+
+export type AppServer = { port: number; stop(): void };
+
+const TYPES: Record<string, string> = {
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  ts: "text/javascript; charset=utf-8",
+  tsx: "text/javascript; charset=utf-8",
+  jsx: "text/javascript; charset=utf-8",
+  html: "text/html; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  md: "text/markdown; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  ico: "image/x-icon",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  wasm: "application/wasm",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  mp4: "video/mp4",
+};
+const contentType = (path: string): string =>
+  TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
+
+const HEADERS = { "Cache-Control": "no-store" };
+const notFound = () => new Response("not found", { status: 404, headers: HEADERS });
+
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Is `abs` (after symlinks) inside `root`? */
+async function inside(root: string, abs: string): Promise<boolean> {
+  try {
+    const [r, a] = await Promise.all([realpath(root), realpath(abs)]);
+    return a.startsWith(r + sep);
+  } catch {
+    return false;
+  }
+}
+
+async function serveLib(libDir: string, rest: string): Promise<Response> {
+  let rel: string;
+  try {
+    rel = decodeURIComponent(rest);
+  } catch {
+    return notFound();
+  }
+  const segs = rel.split("/");
+  if (segs.some((s) => s === "" || s === ".." || s === ".") || rel.includes("\\") || rel.includes("\0"))
+    return notFound();
+  const abs = join(libDir, rel);
+  if (!(await isFile(abs)) || !(await inside(libDir, abs))) return notFound();
+  return new Response(Bun.file(abs), { headers: { ...HEADERS, "Content-Type": contentType(rel) } });
+}
+
+async function serveApp(appDir: string, rest: string): Promise<Response> {
+  let rel: string;
+  try {
+    rel = decodeURIComponent(rest);
+  } catch {
+    return notFound();
+  }
+  if (!isAppPath(rel)) return notFound();
+  const candidates = [rel, ...RESOLVE_EXTENSIONS.map((e) => rel + e)];
+  for (const c of candidates) {
+    const abs = join(appDir, c);
+    if (!(await isFile(abs)) || !(await inside(appDir, abs))) continue;
+    if (isTranspiled(c)) {
+      const r = transpile(c, await Bun.file(abs).text());
+      if ("error" in r) {
+        const where = r.error.line ? `:${r.error.line}:${r.error.column}` : "";
+        return new Response(`${c}${where} ${r.error.message}`, { status: 500, headers: HEADERS });
+      }
+      return new Response(r.js, { headers: { ...HEADERS, "Content-Type": TYPES.js as string } });
+    }
+    return new Response(Bun.file(abs), { headers: { ...HEADERS, "Content-Type": contentType(c) } });
+  }
+  return notFound();
+}
+
+/** Start the app's server on `port`; throws if the port is taken. */
+export function startAppServer(opts: AppServerOptions, port: number): AppServer {
+  const { name, appDir, libDir, hub, readAppJson } = opts;
+  const server = Bun.serve<{ name: string }>({
+    hostname: "127.0.0.1",
+    port,
+    async fetch(req, srv) {
+      const url = new URL(req.url);
+      if (url.pathname === RUNTIME_WS_PATH) {
+        if (req.headers.get("origin") !== appOrigin(srv.port as number))
+          return new Response("forbidden origin", { status: 403 });
+        if (srv.upgrade(req, { data: { name } })) return undefined;
+        return new Response("expected a WebSocket", { status: 426 });
+      }
+      if (req.method !== "GET" && req.method !== "HEAD")
+        return new Response("method not allowed", { status: 405 });
+      if (url.pathname === "/")
+        return new Response(indexHtml(await readAppJson()), {
+          headers: { ...HEADERS, "Content-Type": "text/html; charset=utf-8" },
+        });
+      if (url.pathname.startsWith(LIB_PREFIX)) return serveLib(libDir, url.pathname.slice(LIB_PREFIX.length));
+      return serveApp(appDir, url.pathname.slice(1));
+    },
+    websocket: {
+      open: (ws) => hub.connect(name, ws),
+      message: (_ws, data) => hub.message(name, typeof data === "string" ? data : data.toString()),
+      close: (ws) => hub.disconnect(name, ws),
+    },
+  });
+  return { port: server.port as number, stop: () => void server.stop(true) };
+}
