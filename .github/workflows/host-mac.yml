@@ -139,9 +139,10 @@ jobs:
             sleep 3
             { echo "--- mdls"; mdls -name kMDItemContentType -name kMDItemKind "$stub";
               echo "--- lsregister -dump (first lines)";
-              /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump | grep -A3 -F "$stub" | head -n 20;
+              /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump \
+                | awk -v p="$stub" '/^--------------------/ { if (hit) exit; buf=""; next } { buf = buf $0 "\n" } index($0, p) { hit=1 } END { if (hit) printf "%s", buf }' | head -n 60;
               echo "--- codesign -dv"; codesign -dv "$stub" 2>&1;
-              echo "--- mdimport -d1"; mdimport -d1 "$stub" 2>&1 | head -n 30; } > "$OUT/stub-registration.txt" 2>&1 || true
+              echo "--- mdimport -t -d1"; mdimport -t -d1 "$stub" 2>&1 | head -n 30; } > "$OUT/stub-registration.txt" 2>&1 || true
             mdls -raw -name kMDItemContentType "$stub" > "$OUT/stub-content-type.txt" 2>&1 || true
             cat "$OUT/stub-registration.txt"
           fi
@@ -199,7 +200,7 @@ jobs:
           stubOpened=false; [ "$(cat "$OUT/stub-opened.txt" 2>/dev/null)" = true ] && stubOpened=true
           stubIsApp=false
           { [ "$(cat "$OUT/stub-content-type.txt" 2>/dev/null)" = com.apple.application-bundle ] \
-            || grep -qi 'bundle id:.*dev.magic.app.stub' "$OUT/stub-registration.txt" 2>/dev/null; } && stubIsApp=true
+            || grep -qiE '(bundle id|identifier):.*dev\.magic\.app\.stub' "$OUT/stub-registration.txt" 2>/dev/null; } && stubIsApp=true
           stubMade=false; grep -q 'CFBundleIdentifier' "$OUT/stub.txt" 2>/dev/null && stubMade=true
           hotkeyReg=false; [ "$(j '.hotkey.registered // false' "$rd")" = true ] && hotkeyReg=true
           stubGone=false; [ "$(j '.deleteCheck.stubGone // false' "$rd")" = true ] && stubGone=true
