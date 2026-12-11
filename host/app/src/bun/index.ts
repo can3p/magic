@@ -53,7 +53,7 @@ import {
   type Screen as ScreenRect,
   updateChrome,
 } from "../../../placement.ts";
-import { removeStub, type StubTools, stubsDir, syncStubs } from "../../../stubs.ts";
+import { findIcon, removeStub, type StubHooks, type StubTools, stubsDir, syncStubs } from "../../../stubs.ts";
 import {
   checkFailed,
   checkStarted,
@@ -150,7 +150,7 @@ const core = new CoreClient({
         break;
       case "app.deleted":
         void onAppDeleted(ev, {
-          removeStub: (id) => void removeStub(STUBS, id),
+          removeStub: (id) => void removeStub(STUBS, id, stubHooks()),
           removeHotkey: (name) => hotkeys.remove(name),
           closeWindow: (name) => windows.get(name)?.win.close(),
           clearPartition,
@@ -185,9 +185,22 @@ const stubTools = (): StubTools => {
   return { bun: process.execPath, magicJs, env };
 };
 
+/** On macOS: sign each stub ad hoc and register it with LaunchServices, so Spotlight treats it as an app. */
+const stubHooks = (): StubHooks => ({
+  run:
+    process.platform === "darwin"
+      ? (argv) => {
+          const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe" });
+          if (r.exitCode !== 0) throw new Error(`exit ${r.exitCode}: ${r.stderr.toString().trim()}`);
+        }
+      : undefined,
+  icon: findIcon(process.execPath),
+  log,
+});
+
 function syncAppStubs() {
   try {
-    const changes = syncStubs(STUBS, apps, stubTools());
+    const changes = syncStubs(STUBS, apps, stubTools(), stubHooks());
     for (const c of changes) log(`stub ${c.action} ${c.dir}${c.from ? ` (was ${c.from})` : ""}`);
     note("stubs", { dir: STUBS, files: existsSync(STUBS) ? readdirSync(STUBS) : [] });
   } catch (e) {

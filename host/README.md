@@ -8,7 +8,8 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
 - `update-state.ts`: the updater as the user sees it (phases, the lines every surface shows, notifications).
 - `menu.ts`: the menu bar menu and the application menu, from the app list and the update state.
 - `stubs.ts`: the Spotlight stubs, `~/Applications/Magic Apps/<Title>.app` (`MAGIC_STUBS_DIR` moves them), one per
-  app with `pins.spotlight`: created, renamed on a title change, removed when unpinned or deleted. Each runs
+  app with `pins.spotlight` (a full application bundle: complete Info.plist, PkgInfo, Magic's icon; on macOS
+  ad-hoc signed and registered with `lsregister`, unregistered on removal): created, renamed on a title change, removed when unpinned or deleted. Each runs
   `magic open <name>` with the Bun and `cli/magic.js` inside Magic.app.
 - `hotkeys.ts`: parses `pins.hotkey` and keeps one global shortcut per app registered (Electrobun's
   `GlobalShortcut`); pressing it opens the app.

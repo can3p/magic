@@ -134,6 +134,17 @@ jobs:
             { echo "--- ls"; ls -lR "$stub"; echo "--- Info.plist"; plutil -p "$stub/Contents/Info.plist";
               echo "--- executable"; cat "$stub/Contents/MacOS/"*; } >> "$OUT/stub.txt" 2>&1
           fi
+          if [ -n "$stub" ]; then
+            # is the stub a registered application for Spotlight/LaunchServices? raw values
+            sleep 3
+            { echo "--- mdls"; mdls -name kMDItemContentType -name kMDItemKind "$stub";
+              echo "--- lsregister -dump (first lines)";
+              /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump | grep -A3 -F "$stub" | head -n 20;
+              echo "--- codesign -dv"; codesign -dv "$stub" 2>&1;
+              echo "--- mdimport -d1"; mdimport -d1 "$stub" 2>&1 | head -n 30; } > "$OUT/stub-registration.txt" 2>&1 || true
+            mdls -raw -name kMDItemContentType "$stub" > "$OUT/stub-content-type.txt" 2>&1 || true
+            cat "$OUT/stub-registration.txt"
+          fi
           cat "$OUT/stub.txt"
           # close the app's window, then open the stub: the app's runtime must connect again
           cmd close pomodoro; sleep 2
@@ -186,6 +197,9 @@ jobs:
           mcp=$(cat "$OUT/mcp-checks.json" 2>/dev/null || echo '{}')
           rd="$OUT/host-report-after-delete.json"
           stubOpened=false; [ "$(cat "$OUT/stub-opened.txt" 2>/dev/null)" = true ] && stubOpened=true
+          stubIsApp=false
+          { [ "$(cat "$OUT/stub-content-type.txt" 2>/dev/null)" = com.apple.application-bundle ] \
+            || grep -qi 'bundle id:.*dev.magic.app.stub' "$OUT/stub-registration.txt" 2>/dev/null; } && stubIsApp=true
           stubMade=false; grep -q 'CFBundleIdentifier' "$OUT/stub.txt" 2>/dev/null && stubMade=true
           hotkeyReg=false; [ "$(j '.hotkey.registered // false' "$rd")" = true ] && hotkeyReg=true
           stubGone=false; [ "$(j '.deleteCheck.stubGone // false' "$rd")" = true ] && stubGone=true
@@ -194,7 +208,7 @@ jobs:
           jq -n \
             --argjson socket "$socket" --argjson pomodoro "$pomodoro" --argjson portAnswers "$portok" \
             --arg open "$open" --arg launcher "$(j '.launcher.shown // false' "$r1")" \
-            --argjson stubMade "$stubMade" --argjson stubOpened "$stubOpened" --argjson hotkeyReg "$hotkeyReg" \
+            --argjson stubMade "$stubMade" --argjson stubIsApp "$stubIsApp" --argjson stubOpened "$stubOpened" --argjson hotkeyReg "$hotkeyReg" \
             --argjson stubGone "$stubGone" --argjson trashed "$trashed" --argjson appFolderGone "$appFolderGone" \
             --arg persisted "$persisted" --arg reopened "$reopened" --argjson mcp "$mcp" \
             --arg v1 "$(j '.version.version // empty' "$r1")" --arg v2 "$(j '.version.version // empty' "$r2")" \
@@ -209,6 +223,7 @@ jobs:
                  windowFramePersisted: ($persisted == "true"),
                  windowReopensWhereLeft: ($reopened == "true"),
                  stubCreated: $stubMade,
+                 stubIsApplication: $stubIsApp,
                  stubOpensApp: $stubOpened,
                  hotkeyRegistered: $hotkeyReg,
                  deletedStubGone: $stubGone,

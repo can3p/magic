@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { AppSummary } from "../core/contracts.ts";
 import {
   desiredStubs,
   existingStubs,
+  LSREGISTER,
   removeStub,
   stubBundleId,
   stubFileName,
@@ -125,4 +126,115 @@ describe("removeStub", () => {
 test("stubsDir: MAGIC_STUBS_DIR, else ~/Applications/Magic Apps", () => {
   expect(stubsDir({ MAGIC_STUBS_DIR: "/s", HOME: "/h" })).toBe("/s");
   expect(stubsDir({ HOME: "/h" })).toBe("/h/Applications/Magic Apps");
+});
+
+describe("a registered application", () => {
+  const rec = () => {
+    const calls: string[][] = [];
+    return { calls, hooks: { run: (a: string[]) => void calls.push(a) } };
+  };
+  const LS = LSREGISTER;
+
+  test("complete Info.plist, PkgInfo APPL????, executable 0755", () => {
+    const root = tmp();
+    syncStubs(root, [app("clock", "Clock")], tools);
+    const plist = readFileSync(`${root}/Clock.app/Contents/Info.plist`, "utf8");
+    for (const [k, v] of [
+      ["CFBundleInfoDictionaryVersion", "6.0"],
+      ["CFBundlePackageType", "APPL"],
+      ["CFBundleSignature", "????"],
+      ["CFBundleExecutable", "launch"],
+      ["CFBundleName", "Clock"],
+      ["CFBundleDisplayName", "Clock"],
+      ["CFBundleVersion", "1"],
+      ["CFBundleShortVersionString", "1.0"],
+      ["LSMinimumSystemVersion", "11.0"],
+    ] as const)
+      expect(plist).toContain(`<key>${k}</key><string>${v}</string>`);
+    expect(plist).toContain("<key>NSHighResolutionCapable</key><true/>");
+    expect(plist).not.toContain("CFBundleIconFile");
+    expect(readFileSync(`${root}/Clock.app/Contents/PkgInfo`, "utf8")).toBe("APPL????");
+    expect(statSync(`${root}/Clock.app/Contents/MacOS/launch`).mode & 0o777).toBe(0o755);
+  });
+
+  test("the icon is copied and named in the plist when Magic.app has one", () => {
+    const root = tmp();
+    mkdirSync(root, { recursive: true });
+    const icon = `${root}/x.icns`;
+    writeFileSync(icon, "icns!");
+    syncStubs(root, [app("clock", "Clock")], tools, { icon });
+    expect(readFileSync(`${root}/Clock.app/Contents/Resources/AppIcon.icns`, "utf8")).toBe("icns!");
+    expect(readFileSync(`${root}/Clock.app/Contents/Info.plist`, "utf8")).toContain(
+      "<key>CFBundleIconFile</key><string>AppIcon</string>",
+    );
+  });
+
+  test("create: ad-hoc codesign, then lsregister -f; an unchanged sync calls nothing", () => {
+    const root = tmp();
+    const r = rec();
+    syncStubs(root, [app("clock", "Clock")], tools, r.hooks);
+    expect(r.calls).toEqual([
+      ["codesign", "--force", "--sign", "-", `${root}/Clock.app`],
+      [LS, "-f", `${root}/Clock.app`],
+    ]);
+    r.calls.length = 0;
+    syncStubs(root, [app("clock", "Clock")], tools, r.hooks);
+    expect(r.calls).toEqual([]);
+  });
+
+  test("rename: unregisters the old path, bumps CFBundleVersion, signs and registers the new one", () => {
+    const root = tmp();
+    const r = rec();
+    syncStubs(root, [app("clock", "Clock")], tools, r.hooks);
+    r.calls.length = 0;
+    syncStubs(root, [app("clock", "World Clock")], tools, r.hooks);
+    expect(r.calls).toEqual([
+      [LS, "-u", `${root}/Clock.app`],
+      ["codesign", "--force", "--sign", "-", `${root}/World Clock.app`],
+      [LS, "-f", `${root}/World Clock.app`],
+    ]);
+    expect(readFileSync(`${root}/World Clock.app/Contents/Info.plist`, "utf8")).toContain(
+      "<key>CFBundleVersion</key><string>2</string>",
+    );
+  });
+
+  test("a rewrite for new tool paths bumps the version and signs again", () => {
+    const root = tmp();
+    const r = rec();
+    syncStubs(root, [app("clock", "Clock")], tools, r.hooks);
+    r.calls.length = 0;
+    syncStubs(root, [app("clock", "Clock")], { ...tools, bun: "/New/bun" }, r.hooks);
+    expect(r.calls.map((c) => c[0])).toEqual(["codesign", LS]);
+    expect(readFileSync(`${root}/Clock.app/Contents/Info.plist`, "utf8")).toContain(
+      "<key>CFBundleVersion</key><string>2</string>",
+    );
+  });
+
+  test("removal (unpinned, gone, removeStub) unregisters before deleting", () => {
+    const root = tmp();
+    const r = rec();
+    syncStubs(root, [app("a", "A"), app("b", "B")], tools, r.hooks);
+    r.calls.length = 0;
+    syncStubs(root, [app("a", "A", false), app("b", "B")], tools, r.hooks);
+    expect(r.calls).toEqual([[LS, "-u", `${root}/A.app`]]);
+    r.calls.length = 0;
+    expect(removeStub(root, "id-b", r.hooks)).toBe(true);
+    expect(r.calls).toEqual([[LS, "-u", `${root}/B.app`]]);
+  });
+
+  test("a failing command is logged and does not stop the sync", () => {
+    const root = tmp();
+    const logs: string[] = [];
+    const calls: string[] = [];
+    syncStubs(root, [app("clock", "Clock")], tools, {
+      run: (a) => {
+        calls.push(a[0] as string);
+        throw new Error("denied");
+      },
+      log: (m) => void logs.push(m),
+    });
+    expect(calls).toEqual(["codesign", LS]);
+    expect(logs).toHaveLength(2);
+    expect(existsSync(`${root}/Clock.app/Contents/Info.plist`)).toBe(true);
+  });
 });
