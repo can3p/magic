@@ -4,6 +4,9 @@
 # and deletes the app (stub gone, folder in the trash). A second app requests capabilities: its grant sheet is
 # shown, cancelled (items stay pending), then answered through the CI hook (net allowed, notifications denied);
 # its page is refused a navigation to another origin, and the Touch ID helper's exit code is recorded.
+# Then the Permissions window is opened and the weather app's net item revoked (CI hooks stand in for clicks),
+# with the window's rows before and after recorded, and a notify event is fed through the notifier (what
+# Electrobun's showNotification returned is recorded). The report is printed to the job log.
 # Results: report.json and screenshots, uploaded as an artifact.
 name: Host (macOS)
 
@@ -184,6 +187,29 @@ jobs:
           echo "$code" > "$OUT/helper-code.txt"
           echo "helper exit: $code"; cat "$OUT/helper.txt" "$OUT/helper.log" 2>/dev/null || true
           cmd close weather
+      - name: Permissions window (rows before and after a revoke), notify as a native notification
+        run: |
+          # Driven through $MAGIC_DATA_DIR/report-cmd like the grant step (CI builds only): the hook stands in for clicks.
+          report="$MAGIC_DATA_DIR/host-report.json"
+          cmd() { echo "$*" > "$MAGIC_DATA_DIR/report-cmd"; for _ in $(seq 1 20); do [ -f "$MAGIC_DATA_DIR/report-cmd" ] || break; sleep 0.5; done; }
+          cmd permissions weather; sleep 2
+          screencapture -x "$OUT/permissions-window.png" || true
+          # weather's rows (key, state, label) before and after Revoke on its net item
+          rows() { jq -c --arg k "$1" '[.[$k].apps[]? | select(.name == "weather") | .rows[] | {key, state, label}]' "$report" 2>/dev/null || echo '[]'; }
+          rows permissionsRows | tee "$OUT/permissions-rows-before.json"
+          cmd revoke weather net:127.0.0.1:8766
+          for _ in $(seq 1 20); do jq -e '.permissionsRowsAfter' "$report" > /dev/null 2>&1 && break; sleep 1; done
+          rows permissionsRowsAfter | tee "$OUT/permissions-rows-after.json"
+          jq '{permissions, permissionsRevoke, reportCommandError}' "$report" | tee "$OUT/permissions-revoke.json" || true
+          { echo "--- grants.db"; sqlite3 "$MAGIC_DATA_DIR/grants.db" .dump; } > "$OUT/grants-db-after-revoke.txt" 2>&1 || true
+          # a notify event through the host's notifier: what Electrobun's showNotification returned
+          cmd notify weather Rain soon; sleep 2
+          jq '.notify' "$report" | tee "$OUT/notify.json" || true
+          {
+            echo "permissions window rows before revoke:"; cat "$OUT/permissions-rows-before.json"
+            echo "permissions window rows after revoke:"; cat "$OUT/permissions-rows-after.json"
+            echo "notification call:"; cat "$OUT/notify.json"
+          } | tee "$OUT/permissions-report.txt"
       - name: Stub opens its app, hotkey registers, delete removes stub and trashes the folder
         run: |
           # The host is driven through $MAGIC_DATA_DIR/report-cmd (MAGIC_HOST_REPORT=1 only).
@@ -281,6 +307,13 @@ jobs:
             "$OUT/grant-answer-result.json" > /dev/null 2>&1 && answered=true
           navBlocked=false
           jq -e '.ok == true and ((.value // "") | test("127\\.0\\.0\\.1:41[0-9]{3}"))' "$OUT/nav-after-result.json" > /dev/null 2>&1 && navBlocked=true
+          permShown=false; [ "$(jq -r '.permissions.shown // false' "$OUT/permissions-revoke.json" 2>/dev/null)" = true ] && permShown=true
+          permBefore=false
+          jq -e 'any(.[]; .key == "net:127.0.0.1:8766" and .state == "allowed")' "$OUT/permissions-rows-before.json" > /dev/null 2>&1 && permBefore=true
+          permRevoked=false
+          jq -e 'any(.[]; .key == "net:127.0.0.1:8766" and .state == "denied")' "$OUT/permissions-rows-after.json" > /dev/null 2>&1 && permRevoked=true
+          notifyCalled=false
+          jq -e '.notification.title == "Weather: Rain soon" and (.error == null)' "$OUT/notify.json" > /dev/null 2>&1 && notifyCalled=true
           helperCode=$(cat "$OUT/helper-code.txt" 2>/dev/null || echo missing)
           helperOk=false; { [ "$helperCode" = 1 ] || [ "$helperCode" = 2 ]; } && helperOk=true
           helperInApp=false; grep -q '"exists": true' "$OUT/auth-helper.json" 2>/dev/null && helperInApp=true
@@ -291,6 +324,7 @@ jobs:
             --argjson stubGone "$stubGone" --argjson trashed "$trashed" --argjson appFolderGone "$appFolderGone" \
             --arg persisted "$persisted" --arg reopened "$reopened" --argjson mcp "$mcp" \
             --argjson sheetShown "$sheetShown" --argjson cancelPending "$cancelPending" --argjson answered "$answered" \
+            --argjson permShown "$permShown" --argjson permBefore "$permBefore" --argjson permRevoked "$permRevoked" --argjson notifyCalled "$notifyCalled" \
             --argjson navBlocked "$navBlocked" --argjson helperOk "$helperOk" --argjson helperInApp "$helperInApp" --arg helperCode "$helperCode" \
             --arg v1 "$(j '.version.version // empty' "$r1")" --arg v2 "$(j '.version.version // empty' "$r2")" \
             --arg check "$(j '.updaterCheck.updateAvailable // empty' "$r1")" \
@@ -315,6 +349,10 @@ jobs:
                  grantSheetShown: $sheetShown,
                  grantSheetCancelLeavesPending: $cancelPending,
                  grantSheetAllowAndDeny: $answered,
+                 permissionsWindowShown: $permShown,
+                 permissionsRowAllowedBeforeRevoke: $permBefore,
+                 permissionsRowDeniedAfterRevoke: $permRevoked,
+                 notifyCalledNativeNotification: $notifyCalled,
                  navigationToOtherOriginRefused: $navBlocked,
                  touchIdHelperInApp: $helperInApp,
                  touchIdHelperExitWithoutUser: $helperOk,
@@ -324,6 +362,7 @@ jobs:
                detail: { versionBefore: $v1, versionAfter: $v2, windowNumbers: ($nums[0].moved // null), installedVersion: $installed,
                          touchIdHelperExit: $helperCode, navigation: ($nums[0].navigation // null) } }' > "$OUT/report.json"
           cat "$OUT/report.json"
+          echo "--- permissions report"; cat "$OUT/permissions-report.txt" 2>/dev/null || true
           echo "--- app log"; tail -n 60 "$OUT/app-1.log" || true
           echo "--- host log"; tail -n 60 "$OUT/host.log" || true
           jq -e '.checks | all' "$OUT/report.json" > /dev/null

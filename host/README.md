@@ -24,10 +24,18 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
   ok, 1 failed, cancelled or timed out, 2 unavailable). `bun run auth` in `app/` compiles it with `swiftc`
   (macOS) and signs it ad hoc into `app/bundle/auth/magic-auth`; the build copies it into Magic.app as
   `Contents/Resources/app/auth/magic-auth` (`MAGIC_AUTH_HELPER` overrides the path). Missing helper: unavailable.
+- `permissions.ts`: the Apps × Grants window ("Permissions…" in the menu bar menu, the application menu and the
+  launcher footer): rows from core `grants.list` (text, state, Touch ID mark) and each app's `audit.list`
+  (limit 100); Allow asks Touch ID first for every item (only exit 0 sends `grant.set allowed, touchId`),
+  Revoke (`denied`) and Forget (`pending`) never ask. The page is `app/src/permissions/index.html` on a
+  loopback-and-token server and long-polls the host, which re-reads `grants.list` once per burst of core `grants.changed`/`apps.changed` events. The
+  launcher shows "needs permission" (from `AppSummary.grants.pending`) and a click opens the window at that app.
+- `notify.ts`: core `notify` events as native notifications ("<App title>: <title>", body as given) through
+  Electrobun's `Utils.showNotification`; a click on one opens its app.
 - `navigation.ts`: an app's BrowserView may navigate only within its own origin (Electrobun navigation rules
   and `will-navigate`); popups open nothing. Core `open.url` opens http(s) URLs in the default browser.
 - `ci-hooks.ts`: the gate of the CI-only `report-cmd` hook (MAGIC_HOST_REPORT=1 and `ci-hooks.flag`, which only
-  builds with MAGIC_CI_HOOKS=1 contain) and its `grant` command.
+  builds with MAGIC_CI_HOOKS=1 contain) and its `grant` command; also `permissions`, `revoke` and `notify` lines in `index.ts`.
 - `onboarding/`: the "Connect an agent" window (first launch and tray): installs the `.mcpb` into Claude Desktop,
   copies the `claude mcp add` line (built by `cli/install.ts`). `bun run bundle` also bundles `cli/magic.ts` into
   the app's resources as `cli/magic.js`, next to the core.
@@ -35,8 +43,9 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
   `tsc` skips it; build it on macOS with `bun run bundle` then `hutch electrobun build --env=stable`.
   Env: `MAGIC_VERSION`, `MAGIC_FEED` (update feed, default GitHub Releases `latest/download`),
   `MAGIC_HOST_REPORT=1` (writes `host-report.json` to the data dir and self-tests; in builds with the CI flag
-  it also takes `open`/`close`/`hotkey`/`delete`/`grant` lines from `report-cmd` in the data dir; CI only).
+  it also takes `open`/`close`/`hotkey`/`delete`/`grant`/`permissions`/`revoke`/`notify` lines from `report-cmd` in the data dir; CI only).
 
 `.github/workflows/host-mac.yml` builds 0.0.1 and 0.0.2, installs 0.0.1 and checks the whole path
 including the update, and the grant sheet (cancel, allow and deny), the navigation lock and the Touch ID
-helper's exit code without a user. The ones the Linux tests cannot cover are listed in the workflow report.
+helper's exit code without a user, then the Permissions window (rows before and after a revoke) and a notify
+event's native notification call. The ones the Linux tests cannot cover are listed in the workflow report.

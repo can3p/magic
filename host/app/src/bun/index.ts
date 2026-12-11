@@ -9,7 +9,8 @@
 // (both unverified: the types were not at hand on Linux; every call is guarded and the failure is logged),
 // and for the grant sheet and the navigation lock: BrowserView.setNavigationRules(rules), BrowserView.on
 // ("will-navigate"|"new-window-open") with `event.response = { allow }`, Utils.openExternal(url) (all
-// unverified, guarded; the host report records which exist).
+// unverified, guarded; the host report records which exist), and for notifications Utils.on("notification-clicked")
+// (a guess: Electrobun may offer no click event, then clicks open nothing).
 import {
   appendFileSync,
   existsSync,
@@ -30,7 +31,7 @@ import {
   paths,
   type Registry,
 } from "../../../../core/contracts.ts";
-import { ciHooksEnabled, parseGrantCommand } from "../../../ci-hooks.ts";
+import { ciHooksEnabled, parseGrantCommand, parseRevokeCommand } from "../../../ci-hooks.ts";
 import { CoreClient } from "../../../core-client.ts";
 import { answerConfirm, onAppDeleted, requestDelete, type ShowDialog } from "../../../delete.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
@@ -50,6 +51,7 @@ import {
   parseOpenAction,
 } from "../../../menu.ts";
 import { navigationAllowed, navigationRules, openableUrl } from "../../../navigation.ts";
+import { Notifier } from "../../../notify.ts";
 import onboardingHtml from "../../../onboarding/index.html" with { type: "text" };
 import {
   CLAUDE_DESKTOP_APP,
@@ -57,6 +59,7 @@ import {
   markOnboarded,
   onboardingRoutes,
 } from "../../../onboarding/onboarding.ts";
+import { grantBadge, Permissions, permissionsRoute } from "../../../permissions.ts";
 import {
   type Chrome,
   createFrame,
@@ -81,6 +84,7 @@ import {
   updateView,
 } from "../../../update-state.ts";
 import launcherHtml from "../launcher/index.html" with { type: "text" };
+import permissionsHtml from "../permissions/index.html" with { type: "text" };
 import sheetHtml from "../sheet/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -159,6 +163,7 @@ const core = new CoreClient({
         break;
       case "apps.changed":
         setApps(ev.apps);
+        void permissions.changed();
         break;
       case "confirm":
         void answerConfirm(ev, showDialog, (m, p) => core.request(m, p), log);
@@ -175,6 +180,12 @@ const core = new CoreClient({
         break;
       case "grant.request":
         showGrantSheet(ev);
+        break;
+      case "grants.changed":
+        void permissions.changed();
+        break;
+      case "notify":
+        showNotify(ev);
         break;
       case "open.url":
         openExternal(ev.name, ev.url);
@@ -514,6 +525,7 @@ const launcherServer = Bun.serve({
           ...a,
           open: windows.has(a.name) || a.open,
           hotkeyProblem: hotkeys.failed.get(a.name) ?? null,
+          grantBadge: grantBadge(a) ?? null,
         })),
       );
     }
@@ -524,6 +536,11 @@ const launcherServer = Bun.serve({
     }
     if (req.method === "POST" && path === "/update/restart") {
       void confirmRestart();
+      return new Response("ok");
+    }
+    const perm = path.match(/^\/permissions(?:\/([a-z0-9-]+))?$/);
+    if (req.method === "POST" && perm) {
+      showPermissions(perm[1]);
       return new Response("ok");
     }
     const pin = path.match(/^\/(pin|delete)\/([a-z0-9-]+)$/);
@@ -621,6 +638,85 @@ function showGrantSheet(ev: GrantRequest) {
   }
 }
 
+// ───────────── Apps × Grants window ("Permissions…"): a Magic window, same loopback-and-token scheme ─────────────
+const permissionsToken = crypto.randomUUID();
+const permissionsServer = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch(req) {
+    const url = new URL(req.url);
+    const prefix = `/${permissionsToken}`;
+    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
+    return permissionsRoute(
+      permissions,
+      permissionsHtml,
+      req.method,
+      url.pathname.slice(prefix.length),
+      () => req.json(),
+      url.searchParams,
+    );
+  },
+});
+const permissions = new Permissions({
+  request: (method, params) => core.request(method, params as never) as never,
+  confirm: async (reason) => {
+    const code = await runTouchId(authHelper, reason);
+    note("touchId", { code, outcome: helperOutcome(code) });
+    return code;
+  },
+  log,
+});
+let permissionsWin: BrowserWindow | undefined;
+
+/** Opens the Permissions window (or focuses it) and scrolls it to `app`. */
+function showPermissions(app?: string) {
+  permissions.focus(app);
+  if (permissionsWin) {
+    try {
+      permissionsWin.focus();
+    } catch {}
+    return;
+  }
+  const frame = placeWindow({ window: { width: 640, height: 600 } }, screens(), 0);
+  const win = new BrowserWindow({
+    title: "Permissions",
+    url: `http://127.0.0.1:${permissionsServer.port}/${permissionsToken}/`,
+    frame,
+  });
+  permissionsWin = win;
+  win.on("close", () => {
+    if (permissionsWin === win) permissionsWin = undefined;
+  });
+  note("permissions", { shown: true, app: app ?? null });
+}
+
+// ───────────── native notifications from apps (core `notify`) ─────────────
+const notifier = new Notifier({
+  show: (n) => Utils.showNotification(n),
+  open: (name) => {
+    const app = apps.find((a) => a.name === name);
+    if (app) openAppWindow(app);
+  },
+  apps: () => apps,
+  log,
+});
+
+function showNotify(ev: Parameters<Notifier["notify"]>[0]) {
+  notifier.notify(ev);
+  note("notify", { seq: notifier.shown, ...notifier.last });
+  // Click routing needs an Electrobun notification-click event; unverified, so guarded.
+  try {
+    const u = Utils as unknown as { on?: (name: string, fn: (e: unknown) => void) => void };
+    if (!notifyClickHooked && typeof u.on === "function") {
+      notifyClickHooked = true;
+      u.on("notification-clicked", () => notifier.click());
+    }
+  } catch (e) {
+    log(`notification click hook: ${e}`);
+  }
+}
+let notifyClickHooked = false;
+
 function showLauncher() {
   if (launcher) {
     launcher.focus();
@@ -701,6 +797,7 @@ function updateTray() {
 function onMenuAction(action: string) {
   if (action === ACTION.launcher) return showLauncher();
   if (action === ACTION.connect) return showOnboarding();
+  if (action === ACTION.permissions) return showPermissions();
   if (action === ACTION.update) return void checkForUpdate(true);
   if (action === ACTION.restart) return void confirmRestart();
   if (action === ACTION.about) {
@@ -791,6 +888,7 @@ async function quit() {
   await core.shutdown();
   launcherServer.stop(true);
   sheetServer.stop(true);
+  permissionsServer.stop(true);
   onboardingServer.stop(true);
   Utils.quit();
   setTimeout(() => process.exit(0), 2000);
@@ -840,7 +938,9 @@ async function main() {
  * With MAGIC_HOST_REPORT=1: the workflow drives the host through `<dataDir>/report-cmd` (one line, removed once
  * handled): `open <app>` opens its window, `close <app>` closes it, `hotkey <app> <accelerator>` pins a hotkey
  * and records whether the shortcut is registered, `delete <app>` deletes the app without the dialog (a person
- * clicks it; CI can't), `grant <app> …` answers or cancels its grant sheet (host/ci-hooks.ts).
+ * clicks it; CI can't), `grant <app> …` answers or cancels its grant sheet (host/ci-hooks.ts), `permissions [app]` opens the
+ * Permissions window and records its rows, `revoke <app> <driver:item>` clicks Revoke and records the rows after,
+ * `notify <app> <title>` feeds a notify event through the notifier and records what Electrobun returned.
  */
 async function reportCommands() {
   const file = `${P.dataDir}/report-cmd`;
@@ -861,6 +961,25 @@ async function reportCommands() {
         if (!g || !model) note("reportCommandError", `grant ${name}: ${g ? "no sheet open" : "malformed"}`);
         else if ("cancel" in g) await sheets.closed(model.sheet);
         else await sheets.done(model.sheet, g.choices);
+      }
+      if (cmd === "permissions") {
+        showPermissions(name || undefined);
+        note("permissionsRows", await permissions.load());
+      }
+      if (cmd === "revoke") {
+        // `revoke <app> <driver:item>`: the Revoke button (never asks Touch ID), then the rows after
+        const r = parseRevokeCommand([name, ...rest]);
+        if (!r) note("reportCommandError", `revoke ${name}: malformed`);
+        else {
+          const a = apps.find((x) => x.name === r.app);
+          const done = await permissions.act({ name: r.app, title: a?.title ?? r.app }, r as never, "revoke");
+          note("permissionsRevoke", { ...r, ...done });
+          note("permissionsRowsAfter", await permissions.load());
+        }
+      }
+      if (cmd === "notify") {
+        // `notify <app> <title…>`: a notify event as the core would send it
+        showNotify({ event: "notify", name, title: rest.join(" ") || "CI", body: "from the CI hook" });
       }
       if (cmd === "hotkey") {
         const problem = await pinApp(name, { hotkey: rest.join("+") });

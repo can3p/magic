@@ -34,3 +34,13 @@ export function parseGrantCommand(args: string[]): GrantCommand | undefined {
   }
   return { app, choices };
 }
+
+/** `revoke <app> <driver:item>` clicks Revoke on that row (never asks Touch ID). Undefined if malformed. */
+export function parseRevokeCommand(
+  args: string[],
+): { app: string; driver: string; item: string } | undefined {
+  const [app, key, ...extra] = args;
+  const at = key?.indexOf(":") ?? -1;
+  if (!app || !key || extra.length > 0 || at <= 0 || at === key.length - 1) return undefined;
+  return { app, driver: key.slice(0, at), item: key.slice(at + 1) };
+}
