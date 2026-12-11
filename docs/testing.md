@@ -49,6 +49,23 @@ than reading it. With `CI=true` the whole log of a failing step is printed too. 
   `evals/baseline.json` is generated, so Biome skips it. Details:
   [evals/README.md](../evals/README.md).
 
+## Fixtures
+
+`fixtures/` (see [fixtures/README.md](../fixtures/README.md)) holds the fake outside world that tests, evals and
+demos run against. `bun fixtures/serve.ts` starts the servers; tests call `startFixtures` with port 0.
+
+| Fixture | Where | What |
+|---|---|---|
+| News site | `fixtures/site/`, port 8401 | "Fixture News": 60 server-rendered posts over three pages, detail pages, no scripts. |
+| Weather API | `fixtures/api/`, port 8402 | Keyless JSON: `/cities`, `/forecast?city=`; five days per city; the `examples/weather` app runs on it. |
+| `results.parquet` | `fixtures/datasets/results/v1`, `v2` | About 1,000 benchmark runs; v2 keeps the rows and changes most scores, to prove a linked file reloads. |
+| Tiles | `fixtures/tiles/`, port 8403 | Deterministic PNG tiles for the SDK `Map`. |
+| Monuments | `fixtures/datasets/monuments/` | A bundled dataset in CSV, JSON and SQLite, v1 and v2. |
+
+`tests/integration/capabilities.test.ts` drives scenario 2 (wrap the news site), scenario 4 (the Parquet file,
+rerun) and the weather app through the real core, with the test playing the host and answering grant sheets.
+`core/drivers/drivers.test.ts` fails on a driver that lacks a part of the driver recipe.
+
 ## Writing tests
 
 - Tests sit next to their code as `<name>.test.ts` and use `bun:test`.

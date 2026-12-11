@@ -15,3 +15,7 @@ exists and is listed here; `bun run check-q` fails otherwise. New guides start f
 | What an app remembers: UI state, your data, bundled data | M2 | [What your app remembers](guide/app-data.md) |
 | Open an app from Spotlight, the Dock or a hotkey | M2 | [Open your apps from Spotlight, the Dock or a hotkey](guide/pin-apps.md) |
 | Delete an app (to the Trash, after you confirm) | M2 | [Delete an app](guide/delete-apps.md) |
+| Grant what an app may reach: grant sheet, Touch ID, Permissions window, audit log, notifications | M3 | [Permissions](guide/permissions.md) |
+| Wrap a website in an app (net, no cookies, granted hosts) | M3 | [Wrap a website](guide/wrap-a-website.md) |
+| Explore a file of yours, linked live (Parquet, CSV, JSON, SQLite) | M3 | [Explore your data](guide/explore-your-data.md) |
+| Apps over keyless web APIs | M3 | [Apps over APIs](guide/apps-over-apis.md) |

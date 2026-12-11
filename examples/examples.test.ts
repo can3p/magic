@@ -18,8 +18,8 @@ function files(dir: string, rel = ""): string[] {
 }
 
 describe("examples", () => {
-  test("there are the four reference apps", () => {
-    expect(apps.sort()).toEqual(["calculator", "pomodoro", "todo", "trip"]);
+  test("there are the five reference apps", () => {
+    expect(apps.sort()).toEqual(["calculator", "pomodoro", "todo", "trip", "weather"]);
   });
 
   for (const name of apps) {
@@ -99,5 +99,16 @@ describe("examples", () => {
     const checks = read("checks.ts");
     expect(checks).toContain("export default checks(");
     expect((checks.match(/^ {2}"[^"]+": async/gm) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("weather: asks for the fixture API host and notifications, and uses net and notify", () => {
+    const dir = join(ROOT, "weather");
+    const app = JSON.parse(readFileSync(join(dir, "app.json"), "utf8")) as AppJson;
+    expect(app.capabilities).toEqual({ net: ["127.0.0.1:8402"], notifications: true });
+    const source = readFileSync(join(dir, "main.tsx"), "utf8");
+    expect(source).toContain("net.json<Forecast>(");
+    expect(source).toContain("notify({");
+    expect(source).toContain("http://127.0.0.1:8402");
+    expect(source).toContain('granted("net")');
   });
 });
