@@ -146,8 +146,11 @@ way.
 ## Launching
 
 Each app with `pins.spotlight` (the default) has a stub app, `~/Applications/Magic Apps/<Title>.app`,
-whose executable runs `magic open <name>` with the Bun inside `Magic.app`; Spotlight indexes it and it
-can be dragged to the Dock. The host writes the stubs at start and on `apps.changed`, and removes them on
+whose executable runs `magic open <name>` with the Bun inside `Magic.app`. Spotlight lists a bundle as an
+application only once LaunchServices has registered it, so a stub has a complete `Info.plist` and
+`PkgInfo`, Magic's icon when the build has one, an ad-hoc signature (`codesign -s -`), and is registered
+with `lsregister -f` (unregistered with `-u` before a rename or removal); its `CFBundleVersion` goes up on
+every rewrite. It can be dragged to the Dock. The host writes the stubs at start and on `apps.changed`, and removes them on
 `app.deleted`. `pins.hotkey` is a global shortcut the host registers. Pins are machine-local, in the
 registry, changed with `app.pin`.
 

@@ -65,6 +65,8 @@ The prompt carries the goal, the shared design, the task's row and its `###` sec
   one also triggers on pushes to the milestone branch, limited by `paths`, until close. Make it record
   raw values (frames, versions, errors) and print its reports to the job log: artifacts can't be
   downloaded from every session, and a bare pass/fail costs another run to explain.
+- **Open the PR early,** as soon as the owner can try something: `pr-build.yml` gives each PR push a
+  dmg to install, so the owner never needs a release to test. `close-milestone` then finishes on that PR.
 - **Escalate once.** A task that fails its Done-when twice moves up one tier with the failure summary. If
   it fails there, stop and report.
 - **Tier by consequence, not difficulty.** A mistake its own tests would catch: go cheap. One that would go
@@ -79,11 +81,18 @@ details with `SendMessage`, never by reading the subagent's files whole.
 2. `git status --short`: only the owned files changed, no stray files.
 3. **One mutation check.** Copy the file aside to your scratchpad, break the code where a failure would
    matter most, confirm the break applied (`grep -c`), watch a test fail, copy the file back. Never
-   `git checkout` a file a subagent may still be writing. A test that survives the mutation covers
-   nothing: send it back.
+   `git checkout` a file a subagent may still be writing, nor anything in a worktree with untracked work
+   (it reverts the subagent's other edits too). The break must change what the tested inputs produce:
+   `n !== 1` → `n === 0` is no break when `n` is only ever 0 or 1. A test that survives a real break
+   covers nothing: send it back.
 4. For tasks on security or permissions, have a strong read-only `Explore` agent classify each new test
    as OK, weak (passes whether or not the behavior works), duplicate, or unfailable, with a fix for each.
    Send the fixes back before committing.
+
+Where parallel tasks meet at runtime (core, runtime, SDK, examples), run one real app through the real
+loop after merging them, before the next wave: an integration test, or a script that calls `app_create`
+and `app_write` and prints the result and snapshot. Each side's unit tests passed while the snapshot
+lacked the roles the new SDK components used, and an example's checks failed only live.
 
 Then commit the task with explicit paths, set its `State` to `done <short sha>` in the milestone file,
 commit that, and push. A new session must be able to resume from the table alone.

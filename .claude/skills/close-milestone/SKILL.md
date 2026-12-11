@@ -34,7 +34,7 @@ out goes into them, and what it made untrue comes out.
    and the options weighed, which docs and skills steps 2–4 changed, and a **Cost** line: sessions,
    subagents, tasks escalated, rough token use. Compare it with the previous history file in one sentence.
 7. **Commits.** Logically split commits, docs last. Never one "milestone complete" commit.
-8. **PR and CI.** Push, open the PR (base: the parent milestone's branch if that is still in review),
+8. **PR and CI.** Push, open the PR if it isn't open yet (base: the parent milestone's branch if that is still in review),
    and watch it with `gh pr checks --watch`. On a failure, read `gh run view --log-failed | tail -n 60`
    and follow the `test-failure` skill. **Red or pending CI means not finished.**
 9. **Report and stop.** The PR link, the docs and skills changed, bugs filed, the cost line. Merging is

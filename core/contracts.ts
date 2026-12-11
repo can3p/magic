@@ -1,4 +1,4 @@
-// The M1 and M2 contracts between Magic's parts: the app format, host↔core IPC, core↔runtime WebSocket messages
+// The contracts between Magic's parts: the app format, host↔core IPC, core↔runtime WebSocket messages
 // and the MCP tool schemas. Types and constants only, plus a few pure helpers every side needs the same
 // way. docs/architecture.md explains them; change both together.
 
@@ -303,7 +303,7 @@ export type CoreEvent =
   /** Something the launcher and menu bar show changed (created, deleted, title, open state, pins). */
   | { event: "apps.changed"; apps: AppSummary[] }
   /**
-   * Ask the user, in a native dialog the app can't draw, to allow an action an agent requested (M2:
+   * Ask the user, in a native dialog the app can't draw, to allow an action an agent requested (today:
    * deleting an app). The host answers with `confirm.answer`. `action` is the confirm button's label.
    */
   | { event: "confirm"; id: number; title: string; message: string; action: string }

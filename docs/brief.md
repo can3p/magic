@@ -15,7 +15,8 @@ permissions you control.
 
 1. **Apps outlive the conversation.** Every app you make shows up in the Magic launcher and menu bar, and
    can be pinned to Spotlight, the Dock or a global hotkey. It runs with no agent connected and keeps its
-   data between launches.
+   data between launches. Deleting one asks you first, always (an agent's request too), and moves its
+   folder and data to the Trash together, so a mistake can be undone.
 2. **No browser.** Apps are native windows: floating, frameless, always on top, menu bar only, or
    headless.
 3. **No toolchain for apps.** An app is a folder of plain files. TS/TSX is transpiled per request
@@ -100,9 +101,11 @@ up to three layers, all owned by the core, outside the code:
 | **User data** | favorites, notes, plans, settings, anything the app stores | the app, at runtime | no; stays on the device. Can be exported or shared as an **overlay** ("my picks") on request |
 | **Linked sources** | a live file (scenario 4), an API, an MCP server | outside, read through capabilities | no; each install gets its own grants |
 
-- **One query surface.** The runtime opens bundled datasets read-only and user data read-write in one
-  SQLite connection (`ATTACH`), so an app can join "monuments" with "my favorites" in one query. Large
-  analytics run in DuckDB-wasm over the same files (Q12).
+- **One query surface.** In the page, SQLite (wasm) holds the bundled datasets and a mirror of the user's
+  collections, so an app can join "monuments" with "my favorites" in one read-only query. User data is
+  written only through collections (documents with stable ids and a change feed), because the core must own
+  every write to keep windows in step, keep the hidden trial copy from saving and, later, sync. Large
+  analytics may run in DuckDB-wasm over the same files (Q12).
 - **User data survives dataset updates.** User rows refer to dataset rows by the stable id, so next
   year's data replaces the bundle without losing anyone's favorites. Ids that disappear are kept and
   marked, never silently dropped.
