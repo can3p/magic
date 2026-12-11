@@ -1,12 +1,12 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Window } from "happy-dom";
 import { type ComponentChild, h, render as preactRender } from "preact";
-import { LIB_FILES } from "../core/contracts.ts";
+import { type CheckContext, LIB_FILES } from "../core/contracts.ts";
 import { build } from "./build.ts";
-import { Button, Checkbox, List, TextInput } from "./ui.tsx";
+import { Button, Checkbox, DateInput, Dialog, List, Table, Tabs, TextArea, TextInput } from "./ui.tsx";
 
 // happy-dom is installed as globals for this file only, and removed afterwards.
 const GLOBALS = ["window", "document", "Node", "Element", "HTMLElement", "Text", "Event"] as const;
@@ -34,18 +34,31 @@ afterAll(() => {
 });
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/** Preact runs effects after paint (rAF or a 100 ms timeout), so tests that use useEffect wait this long. */
+const settle = () => new Promise((r) => setTimeout(r, 120));
 
 /** Dispatches a DOM event on an element of the happy-dom window. */
 function fire(el: Element, type: string): void {
   el.dispatchEvent(new win.Event(type) as unknown as Event);
 }
 
+const mounted: HTMLElement[] = [];
+
 function mountInto(vnode: ComponentChild): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
+  mounted.push(root);
   preactRender(vnode, root);
   return root;
 }
+
+// Unmounts every root a test mounted, so an open Dialog's document listener does not outlive its test.
+afterEach(() => {
+  for (const root of mounted.splice(0)) {
+    preactRender(null, root);
+    root.remove();
+  }
+});
 
 describe("build", () => {
   let out: string;
@@ -145,6 +158,164 @@ describe("components", () => {
     expect(empty.querySelector("ul")).toBeNull();
     const full = mountInto(h(List, { items: ["a", "b"], render: (s: unknown) => String(s) }));
     expect(full.querySelectorAll("li").length).toBe(2);
+  });
+
+  test("TextArea and DateInput are labelled and report their values", () => {
+    const onText = mock((_v: string) => {});
+    const onDate = mock((_v: string) => {});
+    const root = mountInto(
+      h("div", {}, [
+        h(TextArea, { key: "t", label: "Notes", value: "Hi", onChange: onText }),
+        h(DateInput, { key: "d", label: "Start", value: "2026-03-04", onChange: onDate }),
+      ]),
+    );
+    const area = root.querySelector("textarea");
+    expect(area?.value).toBe("Hi");
+    expect(area?.closest("label")?.textContent).toContain("Notes");
+    const date = root.querySelector("input[type=date]") as HTMLInputElement | null;
+    expect(date?.value).toBe("2026-03-04");
+    expect(date?.closest("label")?.textContent).toContain("Start");
+    if (area) {
+      area.value = "Bye";
+      fire(area, "input");
+    }
+    expect(onText).toHaveBeenCalledWith("Bye");
+    if (date) {
+      date.value = "2026-04-01";
+      fire(date, "input");
+    }
+    expect(onDate).toHaveBeenCalledWith("2026-04-01");
+  });
+
+  test("Table is a real table: header cells, one row per item in column order, then the empty row", () => {
+    const columns = [
+      { key: "name", label: "Name" },
+      { key: "nights", label: "Nights" },
+    ] as const;
+    type Stop = { name: string; nights: number };
+    const full = mountInto(
+      h(Table<Stop>, {
+        columns,
+        rows: [
+          { name: "Lisbon", nights: 3 },
+          { name: "Porto", nights: 2 },
+        ],
+      }),
+    );
+    expect(full.querySelector("table")).not.toBeNull();
+    const heads = [...full.querySelectorAll("thead th")];
+    expect(heads.map((th) => th.textContent)).toEqual(["Name", "Nights"]);
+    expect(heads.map((th) => th.getAttribute("scope"))).toEqual(["col", "col"]);
+    const rows = [...full.querySelectorAll("tbody tr")];
+    expect(rows.length).toBe(2);
+    expect([...(rows[0]?.querySelectorAll("td") ?? [])].map((td) => td.textContent)).toEqual(["Lisbon", "3"]);
+
+    const empty = mountInto(h(Table<Stop>, { columns, rows: [], empty: "No stops" }));
+    expect(empty.querySelectorAll("th").length).toBe(2);
+    const emptyCells = empty.querySelectorAll("tbody td");
+    expect(emptyCells.length).toBe(1);
+    expect(emptyCells[0]?.textContent).toBe("No stops");
+    expect(emptyCells[0]?.getAttribute("colspan")).toBe("2");
+  });
+
+  test("Tabs: a tablist of tabs with aria-selected, the active child as the tabpanel, clicks report the id", () => {
+    const onChange = mock((_id: string) => {});
+    const tabs = [
+      { id: "a", label: "Alpha" },
+      { id: "b", label: "Beta" },
+    ];
+    const root = mountInto(h(Tabs, { tabs, value: "a", onChange }, h("p", {}, "Panel A")));
+    expect(root.querySelectorAll("[role=tablist]").length).toBe(1);
+    const tabEls = [...root.querySelectorAll("[role=tab]")] as HTMLElement[];
+    expect(tabEls.map((t) => t.textContent)).toEqual(["Alpha", "Beta"]);
+    expect(tabEls.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+    const panel = root.querySelector("[role=tabpanel]") as HTMLElement;
+    expect(panel.textContent).toBe("Panel A");
+    expect(panel.getAttribute("aria-labelledby")).toBe(tabEls[0]?.id ?? "");
+    if (tabEls[1]) fire(tabEls[1], "click");
+    expect(onChange).toHaveBeenCalledWith("b");
+  });
+
+  test("Tabs shows the child of the value it is given", () => {
+    const tabs = [
+      { id: "a", label: "Alpha" },
+      { id: "b", label: "Beta" },
+    ];
+    const root = mountInto(h(Tabs, { tabs, value: "a", onChange: () => {} }, h("p", {}, "Panel A")));
+    preactRender(h(Tabs, { tabs, value: "b", onChange: () => {} }, h("p", {}, "Panel B")), root);
+    const tabEls = [...root.querySelectorAll("[role=tab]")];
+    expect(tabEls.map((t) => t.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+    expect(root.querySelector("[role=tabpanel]")?.textContent).toBe("Panel B");
+    expect(root.querySelector("[role=tabpanel]")?.getAttribute("aria-labelledby")).toBe(tabEls[1]?.id);
+  });
+
+  test("a closed Dialog renders nothing", () => {
+    const root = mountInto(h(Dialog, { open: false, title: "Trip", onClose: () => {} }, "body"));
+    expect(root.querySelector("[role=dialog]")).toBeNull();
+    expect(root.textContent).toBe("");
+  });
+
+  test("an open Dialog is a modal dialog named by its title, holding its children", async () => {
+    const root = mountInto(h(Dialog, { open: true, title: "Trip", onClose: () => {} }, h("p", {}, "Body")));
+    const dialog = root.querySelector("[role=dialog]");
+    expect(dialog?.getAttribute("aria-modal")).toBe("true");
+    const labelId = dialog?.getAttribute("aria-labelledby");
+    expect(labelId).toBeTruthy();
+    expect(root.querySelector(`[id="${labelId}"]`)?.textContent).toBe("Trip");
+    expect(dialog?.textContent).toContain("Body");
+    await settle();
+    expect(document.activeElement).toBe(dialog);
+  });
+
+  test("Escape closes an open Dialog and no other key does; a closed one never listens", async () => {
+    const onClose = mock(() => {});
+    const closedClose = mock(() => {});
+    mountInto(h(Dialog, { open: false, title: "Closed", onClose: closedClose }, "x"));
+    mountInto(h(Dialog, { open: true, title: "Open", onClose }, "x"));
+    await settle();
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter" }) as unknown as Event);
+    expect(onClose).toHaveBeenCalledTimes(0);
+    document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape" }) as unknown as Event);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(closedClose).toHaveBeenCalledTimes(0);
+  });
+});
+
+describe("checks", () => {
+  test("checks() returns its argument unchanged", async () => {
+    const { checks } = await import("./index.tsx");
+    const defs = {
+      "adds a stop": async (t: CheckContext) => {
+        await t.see("Lisbon");
+      },
+    };
+    expect(checks(defs)).toBe(defs);
+  });
+});
+
+describe("reference", () => {
+  // Types cannot be listed at run time, so they are named here by hand.
+  const TYPE_EXPORTS = [
+    "ButtonVariant",
+    "SelectOption",
+    "ComponentChildren",
+    "ComponentType",
+    "Signal",
+    "ReadonlySignal",
+    "Checks",
+    "CheckContext",
+  ];
+
+  test("REFERENCE.md mentions every export of magic", async () => {
+    const magic = await import("./index.tsx");
+    const ref = readFileSync(join(import.meta.dir, "REFERENCE.md"), "utf8");
+    const names = [...Object.keys(magic), ...TYPE_EXPORTS];
+    expect(names.filter((n) => !new RegExp(`\\b${n}\\b`).test(ref))).toEqual([]);
+  });
+
+  test("REFERENCE.md stays under 8000 characters (sdk/README.md)", () => {
+    const ref = readFileSync(join(import.meta.dir, "REFERENCE.md"), "utf8");
+    expect(ref.length).toBeLessThan(8000);
   });
 });
 

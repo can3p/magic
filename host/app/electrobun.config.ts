@@ -21,6 +21,9 @@ export default {
       "bundle/core.js": "core/main.js",
       "bundle/cli/magic.js": "cli/magic.js",
       "bundle/lib": "lib",
+      // The CI-only report-cmd hook exists only in builds made with MAGIC_CI_HOOKS=1 (host-mac.yml sets it,
+      // release.yml never does): the host checks for this file.
+      ...(process.env.MAGIC_CI_HOOKS === "1" ? { "ci-hooks.flag": "ci-hooks.flag" } : {}),
     },
     mac: { bundleCEF: false },
     linux: { bundleCEF: false },

@@ -4,9 +4,20 @@
 // Electrobun calls used here, unproven on a Linux box: Tray.setMenu/on("tray-clicked"), BrowserWindow.on
 // ("move"|"resize"|"close"), getFrame/setFrame/setPosition/focus/close, BrowserView({windowId, partition,
 // url, frame, autoResize}), Screen.getAllDisplays, Updater.*, Utils.quit, Utils.showNotification,
-// Utils.showMessageBox, ApplicationMenu.setApplicationMenu/on("application-menu-clicked").
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// Utils.showMessageBox, ApplicationMenu.setApplicationMenu/on("application-menu-clicked"),
+// GlobalShortcut.register/unregister/isRegistered(accelerator) and Session.fromPartition(p).clearStorageData()
+// (both unverified: the types were not at hand on Linux; every call is guarded and the failure is logged).
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
+import * as electrobun from "electrobun/main";
 import { ApplicationMenu, BrowserView, BrowserWindow, Screen, Tray, Updater, Utils } from "electrobun/main";
 import {
   type AppSummary,
@@ -17,8 +28,16 @@ import {
   type Registry,
 } from "../../../../core/contracts.ts";
 import { CoreClient } from "../../../core-client.ts";
+import { answerConfirm, onAppDeleted, requestDelete, type ShowDialog } from "../../../delete.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
-import { ACTION, buildApplicationMenu, buildMenu, parseOpenAction } from "../../../menu.ts";
+import { Hotkeys, normalizeHotkey } from "../../../hotkeys.ts";
+import {
+  ACTION,
+  buildApplicationMenu,
+  buildMenu,
+  parseDeleteAction,
+  parseOpenAction,
+} from "../../../menu.ts";
 import onboardingHtml from "../../../onboarding/index.html" with { type: "text" };
 import {
   CLAUDE_DESKTOP_APP,
@@ -34,6 +53,7 @@ import {
   type Screen as ScreenRect,
   updateChrome,
 } from "../../../placement.ts";
+import { findIcon, removeStub, type StubHooks, type StubTools, stubsDir, syncStubs } from "../../../stubs.ts";
 import {
   checkFailed,
   checkStarted,
@@ -51,6 +71,9 @@ import launcherHtml from "../launcher/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 const REPORT = process.env.MAGIC_HOST_REPORT === "1";
+// The report-cmd hook (it deletes apps without a dialog) needs the build-time flag file as well as REPORT.
+const CI_HOOKS =
+  REPORT && existsSync(`${process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`}/ci-hooks.flag`);
 const P = paths();
 mkdirSync(P.dataDir, { recursive: true });
 
@@ -122,6 +145,19 @@ const core = new CoreClient({
       case "apps.changed":
         setApps(ev.apps);
         break;
+      case "confirm":
+        void answerConfirm(ev, showDialog, (m, p) => core.request(m, p), log);
+        break;
+      case "app.deleted":
+        void onAppDeleted(ev, {
+          removeStub: (id) => void removeStub(STUBS, id, stubHooks()),
+          removeHotkey: (name) => hotkeys.remove(name),
+          closeWindow: (name) => windows.get(name)?.win.close(),
+          clearPartition,
+          log,
+        });
+        void afterDelete(ev.name, ev.id);
+        break;
     }
   },
   onRestart: () => {
@@ -137,9 +173,136 @@ const core = new CoreClient({
   },
 });
 
+// ───────────── stubs, hotkeys, native dialogs ─────────────
+const STUBS = stubsDir();
+const showDialog: ShowDialog = (o) => Utils.showMessageBox(o as never) as Promise<{ response: number }>;
+const stubTools = (): StubTools => {
+  const env: Record<string, string> = {};
+  for (const k of [ENV.dataDir, ENV.appsDir, ENV.trashDir]) {
+    const v = process.env[k];
+    if (v) env[k] = v;
+  }
+  return { bun: process.execPath, magicJs, env };
+};
+
+/** On macOS: sign each stub ad hoc and register it with LaunchServices, so Spotlight treats it as an app. */
+const stubHooks = (): StubHooks => ({
+  run:
+    process.platform === "darwin"
+      ? (argv) => {
+          const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe" });
+          if (r.exitCode !== 0) throw new Error(`exit ${r.exitCode}: ${r.stderr.toString().trim()}`);
+        }
+      : undefined,
+  icon: findIcon(process.execPath),
+  log,
+});
+
+function syncAppStubs() {
+  try {
+    const changes = syncStubs(STUBS, apps, stubTools(), stubHooks());
+    for (const c of changes) log(`stub ${c.action} ${c.dir}${c.from ? ` (was ${c.from})` : ""}`);
+    note("stubs", { dir: STUBS, files: existsSync(STUBS) ? readdirSync(STUBS) : [] });
+  } catch (e) {
+    log(`stubs: ${e}`);
+    note("stubsError", String(e));
+  }
+}
+
+type Shortcuts = {
+  register?: (accelerator: string, callback: () => void) => boolean | undefined;
+  unregister?: (accelerator: string) => void;
+  isRegistered?: (accelerator: string) => boolean;
+};
+const shortcuts = (): Shortcuts | undefined =>
+  (electrobun as unknown as { GlobalShortcut?: Shortcuts }).GlobalShortcut;
+const hotkeys = new Hotkeys(
+  {
+    register: (a, cb) => shortcuts()?.register?.(a, cb) === true,
+    unregister: (a) => shortcuts()?.unregister?.(a),
+  },
+  (name) => {
+    const app = apps.find((a) => a.name === name);
+    if (app) openAppWindow(app);
+  },
+  log,
+);
+
+async function clearPartition(id: string): Promise<boolean> {
+  const session = (
+    electrobun as unknown as {
+      Session?: {
+        fromPartition?: (p: string) => { clearStorageData?: (types?: string) => unknown } | undefined;
+      };
+    }
+  ).Session;
+  const s = session?.fromPartition?.(partition(id));
+  if (!s?.clearStorageData) return false;
+  await s.clearStorageData();
+  return true;
+}
+
+function afterDelete(name: string, id: string) {
+  if (!REPORT) return;
+  setTimeout(() => {
+    const trash = existsSync(P.trashDir)
+      ? readdirSync(P.trashDir).filter((f) => f.startsWith(`${name} (Magic app, deleted`))
+      : [];
+    note("deleteCheck", {
+      name,
+      id,
+      stubGone: !existsSync(STUBS) || existingStubFolders().length === 0,
+      stubFolders: existingStubFolders(),
+      trash,
+      hotkeyStillRegistered: hotkeys.registered.has(name),
+    });
+  }, 1500);
+}
+const existingStubFolders = () =>
+  existsSync(STUBS) ? readdirSync(STUBS).filter((f) => f.endsWith(".app")) : [];
+
+/** Delete from the host's own UI: confirm naming the app and the Trash, then app.delete. */
+function deleteApp(name: string) {
+  return requestDelete(
+    name,
+    () => apps,
+    showDialog,
+    (m, p) => core.request(m, p),
+    (msg, title) => {
+      log(msg);
+      void Utils.showNotification({ title: "Magic", body: `Could not delete ${title}` });
+    },
+  );
+}
+
+/** Launcher: change an app's pins (Show in Spotlight, hotkey) through the core. */
+async function pinApp(
+  name: string,
+  body: { spotlight?: boolean; hotkey?: string },
+): Promise<string | undefined> {
+  const pins: { spotlight?: boolean; hotkey?: string } = {};
+  if (typeof body.spotlight === "boolean") pins.spotlight = body.spotlight;
+  if (typeof body.hotkey === "string") {
+    if (body.hotkey.trim() === "") pins.hotkey = "";
+    else {
+      const acc = normalizeHotkey(body.hotkey);
+      if (!acc) return `"${body.hotkey}" is not a hotkey. Use modifiers and a key, like Cmd+Alt+P.`;
+      pins.hotkey = acc;
+    }
+  }
+  try {
+    await core.request("app.pin", { name, pins });
+  } catch (e) {
+    return String(e);
+  }
+  return hotkeys.failed.get(name);
+}
+
 // ───────────── apps and windows ─────────────
 function setApps(next: AppSummary[]) {
   apps = next;
+  syncAppStubs();
+  hotkeys.sync(apps);
   updateTray();
   note(
     "apps",
@@ -176,7 +339,7 @@ function openAppWindow(app: AppSummary) {
   const win = new BrowserWindow({ title: app.title, html: "<body></body>", frame });
   const view = new BrowserView({
     windowId: win.id,
-    partition: partition(app.name),
+    partition: partition(app.id),
     url: app.url,
     frame: { x: 0, y: 0, width: frame.width, height: frame.height },
     autoResize: true,
@@ -265,7 +428,13 @@ const launcherServer = Bun.serve({
       return new Response(launcherHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
     }
     if (req.method === "GET" && path === "/apps") {
-      return Response.json(apps.map((a) => ({ ...a, open: windows.has(a.name) || a.open })));
+      return Response.json(
+        apps.map((a) => ({
+          ...a,
+          open: windows.has(a.name) || a.open,
+          hotkeyProblem: hotkeys.failed.get(a.name) ?? null,
+        })),
+      );
     }
     if (req.method === "GET" && path === "/update") return Response.json(updateView(update));
     if (req.method === "POST" && path === "/update/check") {
@@ -275,6 +444,21 @@ const launcherServer = Bun.serve({
     if (req.method === "POST" && path === "/update/restart") {
       void confirmRestart();
       return new Response("ok");
+    }
+    const pin = path.match(/^\/(pin|delete)\/([a-z0-9-]+)$/);
+    if (req.method === "POST" && pin) {
+      const [, verb, name] = pin as unknown as [string, string, string];
+      if (verb === "delete") {
+        void deleteApp(name);
+        return new Response("ok");
+      }
+      return req.json().then(
+        async (body) => {
+          const problem = await pinApp(name, body as { spotlight?: boolean; hotkey?: string });
+          return Response.json({ problem: problem ?? null });
+        },
+        () => new Response("bad request", { status: 400 }),
+      );
     }
     const m = path.match(/^\/(open|quit)\/([a-z0-9-]+)$/);
     if (req.method === "POST" && m) {
@@ -379,6 +563,8 @@ function onMenuAction(action: string) {
     });
   }
   if (action === ACTION.quit) return void quit();
+  const doomed = parseDeleteAction(action);
+  if (doomed) return void deleteApp(doomed);
   const name = parseOpenAction(action);
   const app = apps.find((a) => a.name === name);
   if (app) openAppWindow(app);
@@ -493,8 +679,43 @@ async function main() {
     setInterval(() => void checkForUpdate(false), UPDATE_EVERY_MS);
   };
   // In the CI run the updater starts only after the self-check has written its result.
-  if (REPORT) void selfCheck().finally(startUpdater);
-  else startUpdater();
+  if (REPORT) {
+    void selfCheck().finally(startUpdater);
+    if (CI_HOOKS) void reportCommands();
+  } else startUpdater();
+}
+
+/**
+ * With MAGIC_HOST_REPORT=1: the workflow drives the host through `<dataDir>/report-cmd` (one line, removed once
+ * handled): `close <app>` closes its window, `hotkey <app> <accelerator>` pins a hotkey and records whether
+ * the shortcut is registered, `delete <app>` deletes the app without the dialog (a person clicks it; CI can't).
+ */
+async function reportCommands() {
+  const file = `${P.dataDir}/report-cmd`;
+  for (;;) {
+    await Bun.sleep(500);
+    if (!existsSync(file)) continue;
+    const [cmd, name = "", ...rest] = readFileSync(file, "utf8").trim().split(/\s+/);
+    rmSync(file, { force: true });
+    try {
+      if (cmd === "close") windows.get(name)?.win.close();
+      if (cmd === "hotkey") {
+        const problem = await pinApp(name, { hotkey: rest.join("+") });
+        await Bun.sleep(500);
+        const acc = hotkeys.registered.get(name);
+        note("hotkey", {
+          name,
+          accelerator: acc,
+          registered: acc ? (shortcuts()?.isRegistered?.(acc) ?? null) : false,
+          apiPresent: typeof shortcuts()?.register === "function",
+          problem,
+        });
+      }
+      if (cmd === "delete") await core.request("app.delete", { name });
+    } catch (e) {
+      note("reportCommandError", `${cmd} ${name}: ${e}`);
+    }
+  }
 }
 
 const near = (a: Frame | undefined, b: Frame | undefined, tol = 2) =>

@@ -13,7 +13,15 @@ let dir: string;
 let p: Paths;
 const open: { close(): Promise<void> }[] = [];
 
-const load = { rev: "abc123", open: true, errors: [], snapshot: 'button "Go"' };
+const load = {
+  rev: "abc123",
+  open: true,
+  errors: [],
+  snapshot: 'button "Go"',
+  saved: true,
+  verified: true,
+  checks: [],
+};
 function fakeOps(): CoreOps & { calls: unknown[] } {
   const calls: unknown[] = [];
   const unused = async () => {
@@ -41,6 +49,9 @@ function fakeOps(): CoreOps & { calls: unknown[] } {
     app_logs: unused,
     app_open: unused,
     app_revert: unused,
+    app_history: unused,
+    app_eval: unused,
+    app_delete: unused,
   };
 }
 
@@ -53,6 +64,7 @@ beforeEach(() => {
     socket: join(dir, "data/core.sock"),
     token: join(dir, "data/core.token"),
     libDir: join(dir, "lib"),
+    trashDir: join(dir, "trash"),
   };
 });
 afterEach(async () => {
@@ -108,7 +120,9 @@ describe("bridge", () => {
       expect(ops.calls).toEqual([{ name: "pomo", title: "Pomodoro" }]);
       expect(r.isError).toBeFalsy();
       expect(r.structuredContent).toEqual(load);
-      expect((r.content as { text: string }[])[0]?.text).toBe(`rev abc123 · open\nsnapshot:\nbutton "Go"`);
+      expect((r.content as { text: string }[])[0]?.text).toBe(
+        `saved and swapped in\nrev abc123 · open\nsnapshot:\nbutton "Go"`,
+      );
       const l = await c.callTool({ name: "app_list", arguments: {} });
       expect((l.content as { text: string }[])[0]?.text).toBe("pomo — Pomodoro (open, abc123)");
       const w = await c.callTool({ name: "app_write", arguments: { name: "pomo" } });

@@ -39,11 +39,6 @@ Each has a recommendation, so the owner can reply "as recommended".
   runtime and SDK as they are, but every capability needs a browser fallback or a "not available"
   state. *Recommended:* yes, in M4, limited to apps whose capabilities are only bundled data and public
   `net` hosts.
-- **Q17. The API apps use to write user data.** Raw SQL is the most flexible, but arbitrary SQL writes
-  are very hard to sync later. SDK **collections** (documents with stable ids, and a change feed the
-  core records) can be synced to another Mac or shared with friends without rewriting the app.
-  *Recommended:* user data is written through SDK collections; SQL is read-only (over bundled datasets
-  and views of the collections). Needed before M2, because every app built after that depends on it.
 - **Q18. Identity.** Bundles need a signer, and collaboration needs people. Options: a key per install,
   or a personal key (in iCloud Keychain, so your Macs share it) with a key per device under it.
   *Recommended:* a personal key with device keys, created on first launch with no account; friends are

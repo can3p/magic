@@ -30,15 +30,41 @@ than reading it. With `CI=true` the whole log of a failing step is printed too. 
 - Every relative Markdown link in the repo's `.md` files points at a file that exists. Links inside code
   spans and fenced blocks are ignored; anchors aren't checked.
 
+## Checks, the trip test and evals
+
+- **`checks.ts`** is an app's own test file (see `sdk/REFERENCE.md`). It does not run in `check-q`: it runs in
+  the app's window, on every `app_write` and `app_revert`, inside the hidden copy that is tried before the
+  change is swapped in. A failing check keeps the change out and comes back in the write's result.
+  `examples/trip/checks.ts` is a model; `examples/examples.test.ts` only checks that it exists and is shaped
+  right.
+- **The trip integration test** (`tests/integration/trip.test.ts`) is the live-loop demo through a real MCP client: ten
+  changes to a running trip planner with no loss of data or UI state, changes that must be refused, a revert, a
+  dataset update that orphans a mark, a relaunch, and delete then recreate under the same name.
+- **Evals** (`bun run eval [ids…] [--driver fake|claude-code|api] [--model m] [--baseline]`) measure how well an
+  agent builds and changes apps: tool calls, tokens, cost and time per eval, recorded in
+  `evals/results/` (git-ignored) and compared with `evals/baseline.json` when it exists; `--baseline` rewrites
+  the baseline. The `claude-code` driver (the default) uses the owner's Claude plan, so run it sparingly and
+  never in CI. CI runs only the `fake` driver, scripted MCP calls, through `evals/evals.test.ts`. An eval's
+  check judges the final app and data, not each step: agents take different routes to a right result.
+  `evals/baseline.json` is generated, so Biome skips it. Details:
+  [evals/README.md](../evals/README.md).
+
 ## Writing tests
 
 - Tests sit next to their code as `<name>.test.ts` and use `bun:test`.
 - A test must fail when the behavior it names breaks. Verify that once per change with a mutation: break
   the code, watch the test fail, restore it.
 - Tests that need files write them to a fresh `mkdtemp` directory, never into the repo.
+- Compare generated binaries (SQLite files, archives) by their content, never byte for byte: the same data
+  gives different bytes across library versions.
 - `tests/integration/` drives the whole agent loop through a real MCP client and `magic mcp`, with
   Playwright pages playing the host. It runs inside `check-q`: WebKit in CI, Chromium where WebKit isn't
-  installed (`MAGIC_IT_BROWSER` picks).
+  installed (`MAGIC_IT_BROWSER` picks). Anything else that opens Playwright pages in `check-q` (the eval
+  host does) picks the same way, since CI installs only WebKit.
+- A runtime or SDK change is proven in the real loop too, not only in happy-dom: an integration test that
+  writes an app through MCP and reads its snapshot.
 - Code that only runs inside Electrobun (`host/app/`) can't run on Linux: keep its logic in tested
   `host/*.ts` modules and prove the rest with `host-mac.yml`, which records raw values (frames, versions,
-  errors) in its report, so a failure says why without another run.
+  errors) in its report, so a failure says why without another run. Its checks take the user's path, not
+  a shortcut: `open Foo.app` launching a stub proved nothing about Spotlight, which only lists bundles
+  LaunchServices registered as applications.

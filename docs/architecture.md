@@ -16,7 +16,7 @@ Sparkle to keep one language, after a spike on a macOS runner (`docs/archive/his
 Electrobun can't register a custom URL scheme that answers dynamically, so apps are not `app://` origins.
 The core serves each app on a loopback port of its own (`http://127.0.0.1:<port>/`), which makes each app
 its own origin, and each app window gets its own storage partition (a `BrowserWindow` holding one
-`BrowserView` with `partition: "persist:<name>"`).
+`BrowserView` with `partition: "persist:<id>"`, where `id` is the app's registry id).
 
 Builds are ad-hoc signed until there is an Apple Developer ID (Q3). Current macOS calls a downloaded
 ad-hoc build "damaged" and offers no Open Anyway, so the install guide has a Terminal step that removes the
@@ -44,7 +44,7 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
 - **Apps on disk.** `~/Magic/apps/<name>/` (`MAGIC_APPS_DIR`) holds `app.json` (name, title, entry,
   initial window size: nothing machine-local) and the source; it is a git repo, and every write or revert
   is one commit. Git is isomorphic-git, so a clean Mac needs no Xcode tools. Machine-local state (each
-  app's port and window frame) is the core's `registry.json`, which follows the apps dir (an app copied
+  app's id, port, window frame and pins) is the core's `registry.json`, which follows the apps dir (an app copied
   in is picked up at the next start; one deleted is dropped), in the data dir (`MAGIC_DATA_DIR`, default
   `~/Library/Application Support/Magic`), next to the bridge's socket and token.
 - **Serving.** Each app has a port from 41000–41999, kept in the registry so its origin, and the storage
@@ -58,26 +58,105 @@ The types and constants are in `core/contracts.ts`; this section is why they loo
 - **Runtime ↔ core.** The runtime (injected first by `index.html`) opens `/__magic/ws`, says `hello`,
   forwards console output and errors (load, window, promise, render), says `ready` once the first render
   settles, and answers `snapshot` requests with accessibility text (`a11y-text-v1`, at most 4000 chars).
-  On `reload` it reloads the page as `/?rev=<rev>`. It gives the SDK `globalThis.__magic` (`RuntimeGlobal`: render-error reporting and local UI state). Local UI state lives in the partition's
+  It loads shadows and swaps in place ([The live loop](#the-live-loop)), runs `app_eval` code, and on `reload` reloads the page as `/?v=<rev>`. It gives the SDK `globalThis.__magic` (`RuntimeGlobal`: render-error reporting, local UI state, the user-data transport, whether this is a shadow, and swap disposal). Local UI state lives in the partition's
   `localStorage`, so it survives reloads and relaunches.
 - **Agent ↔ core.** `magic mcp` is a stdio MCP server that only pipes: it connects to `core.sock`, sends
   the token from `core.token` (mode 0600), then passes MCP's JSON-RPC through unchanged. If the socket is
   down it starts Magic (`open -b dev.magic.app`, or `MAGIC_LAUNCH`) and retries for 20 s. The core runs
-  the MCP server: eight tools (`app_list`, `app_create`, `app_read`, `app_write`, `app_snapshot`,
-  `app_logs`, `app_open`, `app_revert`) and the `magic://sdk` resource (`sdk/REFERENCE.md`, copied into the lib dir). At connect it sends instructions (`MCP_SERVER.instructions`) saying that apps the user asks for are built
+  the MCP server: eleven tools (`app_list`, `app_create`, `app_read`, `app_write`, `app_snapshot`,
+  `app_logs`, `app_open`, `app_revert`, `app_history`, `app_eval`, `app_delete`) and the `magic://sdk` resource (`sdk/REFERENCE.md`, copied into the lib dir). At connect it sends instructions (`MCP_SERVER.instructions`) saying that apps the user asks for are built
   in Magic, not as the client's own web page. The server (`core/mcp/`) only validates input and
   renders results as text; the work is `CoreOps`, implemented in `core/ops.ts`, and expected failures are
   `ToolError`s, returned to the agent as tool errors.
-- **One call per iteration.** `app_write` checks paths, applies patches (each `old` must match once) and
-  transpiles everything before saving anything; a failure saves nothing. Then it commits, tells the
-  window to reload, waits up to 8 s for `ready`, and returns the rev, the page's errors and a snapshot.
-  If no window shows the app it returns `open: false` without a snapshot rather than opening one.
+- **One call per iteration.** See [The live loop](#the-live-loop). If no window shows the app, a write
+  is committed after its static checks and returns `verified: false` without a snapshot, rather than
+  opening a window.
 - **Not yet.** No permissions or CSP (M3): an app page can still `fetch` another app's port, and any local
   process can reach the ports. Apps have nothing privileged to reach yet.
 
+## The live loop
+
+`app_write` and `app_revert` change a running app without losing its state, and never replace a working
+version with a broken one. Writes to one app are serialized.
+
+1. **Static checks.** Paths, patches (each `old` must match once), transpile of every TS/TSX/JSX file,
+   base64 only under `data/` and within the size limits, and the datasets the write touches
+   (`core/datasets.ts`). A failure returns `saved: false` and changes nothing.
+2. **Candidate.** The files are written to the working tree, not committed, under a candidate id
+   (`c<n>`).
+3. **Shadow.** If a runtime is connected, the core sends `try { v, entry, checks }`. The live page's
+   runtime adds a hidden same-origin iframe at `/?v=<candidate>&shadow=1`. The shadow's runtime opens no
+   WebSocket: its `store()` state and user data are in-memory copies of the parent's, so nothing it does
+   is saved. It loads, waits for its first render, runs `checks.ts` (2 s per check, 5 s in all), takes a
+   snapshot and the parent answers `attempt { ok, errors, checks, snapshot }`, then removes the iframe.
+4. **Decide.** `ok` → commit (one commit per write), then step 5. Not ok, no answer within 10 s, or the
+   window closed meanwhile → restore the working tree to `HEAD`, commit nothing, log the attempt, and
+   return `saved: false` with the errors and check results. With no runtime connected: commit after
+   step 1, `verified: false`.
+5. **Swap.** The core sends `swap { rev, entry }` (or `reload` when `app.json` changed). The runtime
+   calls what the SDK registered with `onDispose` (unmounting the root), clears timers and listeners that
+   the app's modules started, imports `/<entry>?v=<rev>` (which calls `render` again), restores scroll
+   and focus, and answers `swapped`. If that fails it reloads as `/?v=<rev>`. The result carries the
+   live page's errors and snapshot.
+
+Module URLs carry the version (`?v=`), and the core rewrites relative imports in what it serves to
+carry the importer's `v`, so a new `v` evaluates the app's modules afresh while `/lib/` stays one
+instance. What survives a swap: `store()` values, user data, scroll and focus, and what is typed into
+fields (`runtime/drafts.ts`: recorded before the swap, keyed by role, label and index, and put back with input
+events so the app's state takes them; never password or file inputs, never a field the user edited meanwhile).
+Other component `useState` and module-level signals start over. `app_revert` writes an earlier rev's tree and goes through the same
+steps; it never touches user data. `app_history` lists commits; failed attempts are only in `app_logs`.
+
+## App data
+
+| Kind | API | Where | Travels with the app |
+|---|---|---|---|
+| Local UI state | `store(key, initial)` | the partition's `localStorage` | no, never shared |
+| User data | `collection(name)` | `<dataDir>/apps/<id>/user.db` (core) | not in git; with "for me" exports (M4) |
+| Bundled datasets | `data/<name>/dataset.json` + one file | the app's repo | yes |
+
+- **User data** is JSON documents with stable ids in named collections, written only with `put` and
+  `delete` ops (`DataOp`). The core (`core/userdata.ts`, bun:sqlite) validates them, applies a batch in
+  one transaction and appends each change to a feed with a seq that never repeats. Runtimes ask for the
+  feed after their `since` (`data.sync`), get `data.feed` or a full `data.snapshot`, write with
+  `data.write` (answered `data.ack`/`data.reject`), and see every change pushed to every runtime of the
+  app. This is the seam later sync and sharing build on: no arbitrary SQL writes.
+- **Reads are SQL in the page.** The SDK runs SQLite compiled to WebAssembly (sql.js, served from
+  `/lib/`): each dataset is a table named after it, each collection a table (`id`, `doc` JSON) mirrored
+  from the feed. App SQL never runs in the core.
+- **Datasets** have a stable id column. A collection declared `of` a dataset keys its documents by that
+  id; when a new dataset version drops an id, its documents are kept and listed as orphans.
+
+## App ids and deleting an app
+
+The registry gives each app a random 16-hex `id` when it is added; apps registered before ids existed
+keep their name. The partition and the user data are keyed by id, so an app created later under a
+deleted app's name starts empty.
+
+An app is deleted from the launcher or menu bar (the host confirms, then calls `app.delete`) or by an
+agent with `app_delete`: the core sends the host a `confirm` event, and only `confirm.answer { ok: true }`
+within 60 s deletes it (no host, no answer, or no → `deleted: false`). Deleting waits for the app's
+pending operations, closes its window, stops its port, forgets its runtime state, drops it from the
+registry, and moves its folder and user data into `<trashDir>/<name> (Magic app, deleted <date>)/`
+(`app/`, `data/`; `MAGIC_TRASH_DIR`, default `~/.Trash`). Then it emits `app.deleted` (the host removes
+the stub and hotkey and clears the partition's storage where Electrobun allows) and `apps.changed`. An
+app folder removed by hand is dropped at the next start, and its user data goes to the trash the same
+way.
+
+## Launching
+
+Each app with `pins.spotlight` (the default) has a stub app, `~/Applications/Magic Apps/<Title>.app`,
+whose executable runs `magic open <name>` with the Bun inside `Magic.app`. Spotlight lists a bundle as an
+application only once LaunchServices has registered it, so a stub has a complete `Info.plist` and
+`PkgInfo`, Magic's icon when the build has one, an ad-hoc signature (`codesign -s -`), and is registered
+with `lsregister -f` (unregistered with `-u` before a rename or removal); its `CFBundleVersion` goes up on
+every rewrite. It can be dragged to the Dock. The host writes the stubs at start and on `apps.changed`, and removes them on
+`app.deleted`. `pins.hotkey` is a global shortcut the host registers. Pins are machine-local, in the
+registry, changed with `app.pin`.
+
 ## Toolchain
 
-One toolchain, Bun, with a single `package.json` at the root. Dependencies: Preact and `@preact/signals` (the app UI stack, Q4), isomorphic-git (app history), the MCP SDK and zod (the MCP server), Playwright (integration tests), happy-dom (DOM unit tests). TypeScript runs directly, without a build
+One toolchain, Bun, with a single `package.json` at the root. Dependencies: Preact and `@preact/signals` (the app UI stack, Q4), sql.js (SQLite in the page), isomorphic-git (app history), the MCP SDK and zod (the MCP server), Playwright (integration tests), happy-dom (DOM unit tests). TypeScript runs directly, without a build
 step. Biome lints and formats code (`.ts`, `.tsx`, `.js`, `.json`; not Markdown), `tsc --noEmit` checks
 types, `bun test` runs tests. The Bun version is pinned in `package.json` (`packageManager`), and CI reads
 it from there.
@@ -89,7 +168,8 @@ it from there.
 | `host/` `core/` `runtime/` `sdk/` `cli/` | Product code. Each has a README saying what is there; `core/contracts.ts` holds the contracts between them. |
 | `tests/integration/` | The agent loop end to end: a real core, `magic mcp` and Playwright windows. |
 | `packaging/homebrew/` | The Homebrew cask the release fills in and pushes to the tap. |
-| `examples/` `fixtures/` `evals/` | Reference apps, fake servers and devices, eval prompts. |
+| `examples/` `fixtures/` | Reference apps; fake servers, devices and datasets. |
+| `evals/` | The eval harness (`bun run eval`): prompts run by an agent (Claude Code by default) against a real core, each checked and recorded. |
 | `docs/` | Brief, plan, open questions, scenarios, this file, `testing.md`, `features.md`, `guide/`, `archive/`. |
 | `website/` | The site generator (`build.ts`), its page template and assets. |
 | `tools/` | Quiet runner (`qrun.ts`), docs checks (`docs-check.ts`), subagent prompt builder (`task-prompt.ts`). |

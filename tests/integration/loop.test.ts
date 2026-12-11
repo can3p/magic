@@ -72,7 +72,7 @@ describe("create, write, revert", () => {
     expect(list.apps).toEqual([{ name: "pomodoro", title: "Pomodoro", open: true, rev: firstRev }]);
   }, 30000);
 
-  test("app_write patch reloads the window and the snapshot shows the change", async () => {
+  test("app_write patch swaps the window in place and the snapshot shows the change", async () => {
     const page = await host.page("pomodoro");
     await page.evaluate(() => {
       (globalThis as { marker?: number }).marker = 1;
@@ -86,9 +86,9 @@ describe("create, write, revert", () => {
     expect(r.rev).not.toBe(firstRev);
     expect(r.snapshot).toContain('heading "Tomato"');
     expect(r.snapshot).not.toContain('heading "Pomodoro"');
-    // The page really reloaded (our marker is gone) and now shows the new rev.
-    expect(await page.evaluate(() => (globalThis as { marker?: number }).marker)).toBeUndefined();
-    expect(new URL(page.url()).searchParams.get("rev")).toBe(r.rev);
+    expect(r.verified).toBe(true);
+    // Swapped in place, not reloaded: our marker on the page is still there.
+    expect(await page.evaluate(() => (globalThis as { marker?: number }).marker)).toBe(1);
   });
 
   test("a transpile error saves nothing: saved false, same rev, same page", async () => {
@@ -180,7 +180,7 @@ render(() => <Heading>Logs</Heading>);
     expect(await logs("pomodoro", entries[entries.length - 1]?.seq)).toEqual([]);
   });
 
-  test("a render-time throw shows in app_write errors and app_logs as a render error", async () => {
+  test("a render-time throw is kept out: not saved, a render error, the app keeps its version", async () => {
     const r = await agent.call("app_write", {
       name: "pomodoro",
       files: [
@@ -193,14 +193,11 @@ render(() => <Bad />);
         },
       ],
     });
-    expect(r.saved).toBe(true);
+    expect(r.saved).toBe(false);
     expect(r.errors.some((e) => e.kind === "render" && e.message.includes("render boom"))).toBe(true);
+    expect(r.snapshot ?? "").not.toContain("render boom");
     const entries = await logs("pomodoro");
-    expect(
-      entries.some(
-        (e) => e.level === "error" && e.text.startsWith("render:") && e.text.includes("render boom"),
-      ),
-    ).toBe(true);
+    expect(entries.some((e) => e.level === "warn" && e.text.includes("render boom"))).toBe(true);
   });
 
   test("a throw from a button handler shows up in app_logs as a window error", async () => {
@@ -282,5 +279,36 @@ describe("isolation and closed apps", () => {
     expect(core.events.filter((e) => e.event === "window.open").length).toBe(eventsBefore);
     expect(host.opened).toEqual(openedBefore);
     expect(host.isOpen("quiet")).toBe(false);
+  }, 30000);
+});
+
+describe("drafts", () => {
+  test("a swap keeps what was typed into a field held only in component state", async () => {
+    const form = (heading: string) =>
+      `import { render, TextInput, useState, Heading } from "magic";
+export function App() {
+  const [note, setNote] = useState("");
+  return (<div><Heading>${heading}</Heading><TextInput label="Note" value={note} onChange={setNote} /><p>said: {note}</p></div>);
+}
+render(App);
+`;
+    const c = await agent.call("app_create", {
+      name: "form",
+      title: "Form",
+      files: [{ path: "main.tsx", content: form("One") }],
+    });
+    expect(c.errors).toEqual([]);
+    const page = await host.page("form");
+    await page.getByLabel("Note").fill("half a thought");
+    const r = await agent.call("app_write", {
+      name: "form",
+      files: [{ path: "main.tsx", content: form("Two") }],
+    });
+    expect(r.saved).toBe(true);
+    expect(r.snapshot).toContain('heading "Two"');
+    expect(await page.getByLabel("Note").inputValue()).toBe("half a thought");
+    // Back in the app's state, not only the DOM: the render shows it.
+    expect(r.snapshot).toContain('text "half a thought"');
+    await host.close("form");
   }, 30000);
 });

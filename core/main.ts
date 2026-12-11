@@ -58,6 +58,16 @@ async function main(): Promise<void> {
       case "window.frame":
         await core.setFrame(req.params.name, req.params.frame);
         return null;
+      case "app.pin":
+        return core.pin(req.params.name, req.params.pins);
+      case "app.delete":
+        await core.deleteApp(req.params.name);
+        return null;
+      case "confirm.answer":
+        if (typeof req.params.ok !== "boolean" || !Number.isInteger(req.params.id))
+          throw new Error("confirm.answer needs an integer id and a boolean ok");
+        core.answerConfirm(req.params.id, req.params.ok);
+        return null;
       case "shutdown":
         return null;
       default:
@@ -91,7 +101,9 @@ async function main(): Promise<void> {
     while (nl >= 0) {
       const line = buf.slice(0, nl);
       buf = buf.slice(nl + 1);
-      await onLine(line);
+      // Not awaited: a request that waits (app.delete behind an app's pending write) must not hold up
+      // the ones after it, such as the confirm.answer that write may be waiting for.
+      void onLine(line);
       nl = buf.indexOf("\n");
     }
   }

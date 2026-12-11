@@ -13,28 +13,31 @@ wrong. You then ask for changes in plain words.
    timer opens.
 2. Watch the agent. After every write to an open app it gets the page's errors and a text snapshot of the window, so it can
    correct itself without you describing what went wrong.
-3. Ask for a change, such as "add a long break after four rounds". *You see:* the window reloads with the
-   change.
+3. Ask for a change, such as "add a long break after four rounds". *You see:* the window changes in place and what you entered stays: the change is tried in a hidden copy
+   first and swapped in only if it works (see [Change an app while it runs](live-editing.md)).
 4. Don't like it? Say "revert to the previous version". *You see:* the agent calls `app_revert` and the window
-   reloads as before.
+   swaps back to the earlier version.
 5. Find the files in `~/Magic/apps/pomodoro` (or whatever name it chose). The folder is a git repo and every
    create, successful write or revert is one commit (a rejected write makes none), so `git log` there shows the history (if you have git installed; Magic
    doesn't need it).
 
-The eight tools the agent has:
+The eleven tools the agent has:
 
 - `app_list`: list apps with their open state and current revision.
 - `app_create`: create an app and open its window.
 - `app_read`: list an app's files or read some of them.
-- `app_write`: write, patch and delete files, all or nothing, then reload and report errors and a snapshot.
+- `app_write`: write, patch and delete files, all or nothing; tried in a hidden copy, then swapped in live. It reports errors, check results and a snapshot.
 - `app_snapshot`: a text snapshot of an open app.
 - `app_logs`: an app's console output and errors.
 - `app_open`: open or focus an app's window.
-- `app_revert`: restore an earlier revision as a new commit.
+- `app_history`: the app's kept changes, newest first.
+- `app_revert`: restore an earlier revision as a new commit; your data is untouched.
+- `app_eval`: run JavaScript in the open app's page.
+- `app_delete`: delete an app after you confirm in Magic (see [Delete an app](delete-apps.md)).
 
 ## Limits
 
 - No permissions yet: apps reach nothing privileged, only their own storage.
-- The window reloads on every change; keeping state while swapping the code in place comes in M2. State kept
-  with `store()` survives the reload.
+- A change is swapped in without a reload, keeping `store()` values and saved data; `useState` values start over.
+  Your agent's code is not type checked.
 - If no window shows the app, a write returns no snapshot until the app is opened.

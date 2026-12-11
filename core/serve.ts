@@ -10,6 +10,7 @@ import {
   LIB_PREFIX,
   RESOLVE_EXTENSIONS,
   RUNTIME_WS_PATH,
+  VERSION_PARAM,
 } from "./contracts.ts";
 import type { Hub } from "./hub.ts";
 import { isTranspiled, transpile } from "./transpile.ts";
@@ -88,7 +89,7 @@ async function serveLib(libDir: string, rest: string): Promise<Response> {
   return new Response(Bun.file(abs), { headers: { ...HEADERS, "Content-Type": contentType(rel) } });
 }
 
-async function serveApp(appDir: string, rest: string): Promise<Response> {
+async function serveApp(appDir: string, rest: string, v?: string): Promise<Response> {
   let rel: string;
   try {
     rel = decodeURIComponent(rest);
@@ -101,7 +102,7 @@ async function serveApp(appDir: string, rest: string): Promise<Response> {
     const abs = join(appDir, c);
     if (!(await isFile(abs)) || !(await inside(appDir, abs))) continue;
     if (isTranspiled(c)) {
-      const r = transpile(c, await Bun.file(abs).text());
+      const r = transpile(c, await Bun.file(abs).text(), v);
       if ("error" in r) {
         const where = r.error.line ? `:${r.error.line}:${r.error.column}` : "";
         return new Response(`${c}${where} ${r.error.message}`, { status: 500, headers: HEADERS });
@@ -111,6 +112,12 @@ async function serveApp(appDir: string, rest: string): Promise<Response> {
     return new Response(Bun.file(abs), { headers: { ...HEADERS, "Content-Type": contentType(c) } });
   }
   return notFound();
+}
+
+/** The `?v=` of a request (a rev or a candidate id), if it looks like one. */
+function versionOf(url: URL): string | undefined {
+  const v = url.searchParams.get(VERSION_PARAM);
+  return v && /^[0-9A-Za-z]{1,40}$/.test(v) ? v : undefined;
 }
 
 /** Start the app's server on `port`; throws if the port is taken. */
@@ -129,16 +136,17 @@ export function startAppServer(opts: AppServerOptions, port: number): AppServer 
       }
       if (req.method !== "GET" && req.method !== "HEAD")
         return new Response("method not allowed", { status: 405 });
+      const v = versionOf(url);
       if (url.pathname === "/")
-        return new Response(indexHtml(await readAppJson()), {
+        return new Response(indexHtml(await readAppJson(), v), {
           headers: { ...HEADERS, "Content-Type": "text/html; charset=utf-8" },
         });
       if (url.pathname.startsWith(LIB_PREFIX)) return serveLib(libDir, url.pathname.slice(LIB_PREFIX.length));
-      return serveApp(appDir, url.pathname.slice(1));
+      return serveApp(appDir, url.pathname.slice(1), v);
     },
     websocket: {
       open: (ws) => hub.connect(name, ws),
-      message: (_ws, data) => hub.message(name, typeof data === "string" ? data : data.toString()),
+      message: (ws, data) => hub.message(name, typeof data === "string" ? data : data.toString(), ws),
       close: (ws) => hub.disconnect(name, ws),
     },
   });

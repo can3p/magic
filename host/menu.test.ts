@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { AppSummary } from "../core/contracts.ts";
-import { ACTION, buildApplicationMenu, buildMenu, openAction, parseOpenAction } from "./menu.ts";
+import {
+  ACTION,
+  buildApplicationMenu,
+  buildMenu,
+  deleteAction,
+  openAction,
+  parseDeleteAction,
+  parseOpenAction,
+} from "./menu.ts";
 import { checkStarted, downloadDone, initialUpdate, noUpdate, updateFound } from "./update-state.ts";
 
 const app = (name: string, open: boolean): AppSummary => ({
@@ -11,6 +19,8 @@ const app = (name: string, open: boolean): AppSummary => ({
   window: { width: 1, height: 1 },
   open,
   rev: "abc",
+  id: name,
+  pins: { spotlight: true },
 });
 
 const labels = (m: ReturnType<typeof buildMenu>) => m.map((i) => (i.type === "divider" ? "-" : i.label));
@@ -29,6 +39,9 @@ describe("buildMenu", () => {
       "● CLOCK (open)",
       "○ NOTES",
       "-",
+      "Delete CLOCK…",
+      "Delete NOTES…",
+      "-",
       "Connect an agent…",
       "-",
       "Quit Magic",
@@ -37,6 +50,10 @@ describe("buildMenu", () => {
     expect(clock?.type === "normal" && clock.action).toBe(openAction("clock"));
     expect(parseOpenAction(openAction("clock"))).toBe("clock");
     expect(parseOpenAction(ACTION.quit)).toBeUndefined();
+    const del = m.find((i) => i.type === "normal" && i.label === "Delete NOTES…");
+    expect(del?.type === "normal" && parseDeleteAction(del.action)).toBe("notes");
+    expect(parseDeleteAction(openAction("notes"))).toBeUndefined();
+    expect(deleteAction("notes")).toBe("delete:notes");
   });
 
   test("the version line is first and disabled in every phase", () => {

@@ -1,4 +1,4 @@
-// The M1 contracts between Magic's parts: the app format, host↔core IPC, core↔runtime WebSocket messages
+// The contracts between Magic's parts: the app format, host↔core IPC, core↔runtime WebSocket messages
 // and the MCP tool schemas. Types and constants only, plus a few pure helpers every side needs the same
 // way. docs/architecture.md explains them; change both together.
 
@@ -16,6 +16,8 @@ export const ENV = {
   launch: "MAGIC_LAUNCH",
   /** Magic's version, set by the host for the core it spawns; the core reports it. Default "0.0.0-dev". */
   version: "MAGIC_VERSION",
+  /** Where deleted apps go. Default `~/.Trash`. */
+  trashDir: "MAGIC_TRASH_DIR",
 } as const;
 
 export const BUNDLE_ID = "dev.magic.app";
@@ -31,7 +33,20 @@ export type Paths = {
   token: string;
   /** Built `/lib/` files and REFERENCE.md. Default `<repo>/sdk/dist`. */
   libDir: string;
+  /** Deleted apps are moved here ({@link trashName}). Default `~/.Trash`. */
+  trashDir: string;
 };
+
+/** An app's machine-local data (its `user.db`), keyed by the app's id so a reused name starts empty. */
+export const appDataDir = (p: Pick<Paths, "dataDir">, id: string): string => `${p.dataDir}/apps/${id}`;
+/** File name of an app's user data in {@link appDataDir}. */
+export const USER_DB = "user.db";
+
+/**
+ * Folder a deleted app becomes in the trash: holds `app/` (the app folder, git included) and `data/`
+ * (its {@link appDataDir}, if any). `date` is YYYY-MM-DD; a clash gets ` 2`, ` 3`, … appended.
+ */
+export const trashName = (name: string, date: string): string => `${name} (Magic app, deleted ${date})`;
 
 export function paths(
   env: Record<string, string | undefined> = process.env,
@@ -50,6 +65,7 @@ export function paths(
     socket: `${dataDir}/core.sock`,
     token: `${dataDir}/core.token`,
     libDir: env[ENV.libDir] ?? `${import.meta.dir}/../sdk/dist`,
+    trashDir: env[ENV.trashDir] ?? `${home}/.Trash`,
   };
 }
 
@@ -80,6 +96,16 @@ export const DEFAULT_ENTRY = "main.tsx";
 export const DEFAULT_WINDOW = { width: 480, height: 640 } as const;
 
 /**
+ * Files under `data/` may be binary (written with `encoding: "base64"`); every other file is UTF-8 text.
+ * Bundled datasets live in `data/<dataset>/` ({@link DatasetJson}).
+ */
+export const DATA_PREFIX = "data/";
+export const isDataPath = (p: string): boolean => p.startsWith(DATA_PREFIX);
+
+/** `checks.ts` at the app's root, if present, is run in the shadow after every change ({@link Checks}). */
+export const CHECKS_FILE = "checks.ts";
+
+/**
  * App file paths: relative, `/`-separated, no `..`, no leading `.` segment (so no `.git`), and not under
  * the reserved prefixes {@link LIB_PREFIX} or {@link RUNTIME_PREFIX}. Max 256 chars.
  */
@@ -96,13 +122,61 @@ export const TRANSPILED = [".ts", ".tsx", ".jsx"] as const;
 export const RESOLVE_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"] as const;
 /** Max size of one app file and of one app (all files). */
 export const MAX_FILE_BYTES = 1_000_000;
-export const MAX_APP_BYTES = 20_000_000;
+/** Max size of one file under `data/`. */
+export const MAX_DATA_FILE_BYTES = 20_000_000;
+export const MAX_APP_BYTES = 50_000_000;
+
+// ───────────────────────────── Bundled datasets ─────────────────────────────
+
+/** Dataset and collection names: they become SQL table names in the page, so they share one namespace. */
+export const TABLE_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+
+/**
+ * `data/<name>/dataset.json`. The core validates it on every write that touches `data/<name>/`: the
+ * shape, that `file` exists in the same folder, and that the `id` column is present and unique.
+ * Datasets are read-only at runtime; the SDK loads each as a table named `name`.
+ */
+export type DatasetJson = {
+  /** Equals the folder name; matches {@link TABLE_NAME}. */
+  name: string;
+  /** The data file, relative to `data/<name>/`. */
+  file: string;
+  /** `csv`: a header row, comma-separated, RFC 4180 quoting. `json`: an array of flat objects. */
+  format: "sqlite" | "csv" | "json";
+  /** For `sqlite`: the table to read. Default: `name`. */
+  table?: string;
+  /** The stable id column: user data refers to rows by it, across dataset versions. */
+  id: string;
+  /** Bumped whenever the data changes. */
+  version: string | number;
+  rows?: number;
+  columns?: { name: string; type?: "text" | "integer" | "real" }[];
+  /** Where the data came from (URL or a sentence). */
+  source?: string;
+  license?: string;
+  /** How it was made: a path under `data/<name>/recipe/`. */
+  recipe?: string;
+};
 
 // ───────────────────────────── Serving ─────────────────────────────
 
 /** Ports apps are given, kept per app in the registry so its origin (and storage) stays the same. */
 export const PORT_RANGE = { from: 41000, to: 41999 } as const;
-/** Every app is served at `http://127.0.0.1:<port>/`, bound to 127.0.0.1 only. */
+/**
+ * Every app is served at `http://127.0.0.1:<port>/`, bound to 127.0.0.1 only.
+ *
+ * Module URLs carry a version: the page is `/?v=<v>`, its entry `/<entry>?v=<v>`, and the core rewrites
+ * every relative import specifier in a transpiled module to carry the importer's `v` (`./timer` →
+ * `./timer?v=<v>`), so loading a new `v` evaluates the app's modules afresh while `/lib/` stays one
+ * instance. `v` is a short rev, or a candidate id ({@link CANDIDATE}) for a change not yet committed.
+ * Files are always read from the working tree; `v` only defeats the module cache.
+ */
+export const VERSION_PARAM = "v";
+/** `/?v=<candidate>&shadow=1`: the page is a shadow (see {@link CoreToRuntime} `try`). */
+export const SHADOW_PARAM = "shadow";
+/** Candidate ids: `c` + digits, never a valid rev. */
+export const CANDIDATE = /^c[0-9]{1,12}$/;
+
 export const appOrigin = (port: number): string => `http://127.0.0.1:${port}`;
 
 /** Built SDK, Preact and runtime, the same on every app's port. */
@@ -133,7 +207,7 @@ export const LIB_FILES = {
  * `GET /` on an app's port returns this page (the app has no index.html of its own). The runtime runs
  * before the entry module, so it can catch the entry's load errors.
  */
-export function indexHtml(app: AppJson): string {
+export function indexHtml(app: AppJson, v?: string): string {
   const imports = Object.fromEntries(
     Object.entries(LIB_FILES.imports).map(([spec, file]) => [spec, `${LIB_PREFIX}${file}`]),
   );
@@ -143,7 +217,7 @@ export function indexHtml(app: AppJson): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script type="importmap">${JSON.stringify({ imports })}</script>
 <script src="${LIB_PREFIX}${LIB_FILES.runtime}"></script>
-</head><body><script type="module" src="/${esc(app.entry ?? DEFAULT_ENTRY)}"></script></body></html>
+</head><body><script type="module" src="/${esc(app.entry ?? DEFAULT_ENTRY)}${v ? `?${VERSION_PARAM}=${encodeURIComponent(v)}` : ""}"></script></body></html>
 `;
 }
 
@@ -151,19 +225,29 @@ export function indexHtml(app: AppJson): string {
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
+/** Machine-local launch entries. `spotlight`: a stub app in `~/Applications/Magic Apps/` (default on). */
+export type Pins = { spotlight: boolean; hotkey?: string };
+export const DEFAULT_PINS: Pins = { spotlight: true };
+
+/** App ids: 16 random hex chars for new apps; apps registered before ids existed keep their name. */
+export const APP_ID = /^(?:[0-9a-f]{16}|[a-z][a-z0-9-]{0,39})$/;
+
 /**
  * `<dataDir>/registry.json`, owned and written by the core only. It follows the apps dir: at start the
- * core adds every `<appsDir>/<name>/` with a valid app.json whose name matches (giving it a port, and a
- * git repo with a first commit if it has none) and drops entries whose directory is gone.
+ * core adds every `<appsDir>/<name>/` with a valid app.json whose name matches (giving it an id, a port,
+ * and a git repo with a first commit if it has none) and drops entries whose directory is gone, moving
+ * their user data to the trash. A version 1 registry is upgraded in place: id = name, default pins.
  */
 export type Registry = {
-  version: 1;
-  apps: Record<string, { port: number; frame?: Frame; createdAt: string }>;
+  version: 2;
+  apps: Record<string, { id: string; port: number; frame?: Frame; createdAt: string; pins: Pins }>;
 };
 
 /** What the host and `app_list` know about an app. */
 export type AppSummary = {
   name: string;
+  /** Stable for the life of this install of the app; keys its partition and user data. */
+  id: string;
   title: string;
   description?: string;
   port: number;
@@ -176,6 +260,7 @@ export type AppSummary = {
   open: boolean;
   /** Short sha of the app's HEAD. */
   rev: string;
+  pins: Pins;
 };
 
 // ───────────────────────────── Host ↔ core IPC ─────────────────────────────
@@ -190,7 +275,16 @@ export type HostMethods = {
   "window.frame": { params: { name: string; frame: Frame }; result: null };
   /** The core closes its servers and socket, then exits 0. */
   shutdown: { params: Record<string, never>; result: null };
+  /** Change an app's pins (merged into the current ones); the core saves them and emits apps.changed. */
+  "app.pin": { params: { name: string; pins: Partial<Pins> }; result: AppSummary };
+  /** Delete an app the user already confirmed deleting in the host's own UI (see app_delete). */
+  "app.delete": { params: { name: string }; result: null };
+  /** The user's answer to a {@link CoreEvent} `confirm`. */
+  "confirm.answer": { params: { id: number; ok: boolean }; result: null };
 };
+
+/** How long the core waits for a `confirm.answer`; no answer is a no. */
+export const CONFIRM_TIMEOUT_MS = 60000;
 
 export type HostRequest = {
   [M in keyof HostMethods]: { id: number; method: M; params: HostMethods[M]["params"] };
@@ -206,13 +300,20 @@ export type CoreEvent =
   | { event: "window.open"; app: AppSummary }
   /** Close the app's window if open. */
   | { event: "window.close"; name: string }
-  /** Something the launcher and menu bar show changed (created, title, open state). */
-  | { event: "apps.changed"; apps: AppSummary[] };
+  /** Something the launcher and menu bar show changed (created, deleted, title, open state, pins). */
+  | { event: "apps.changed"; apps: AppSummary[] }
+  /**
+   * Ask the user, in a native dialog the app can't draw, to allow an action an agent requested (today:
+   * deleting an app). The host answers with `confirm.answer`. `action` is the confirm button's label.
+   */
+  | { event: "confirm"; id: number; title: string; message: string; action: string }
+  /** The app is gone: remove its stub and hotkey, clear its partition's storage where possible. */
+  | { event: "app.deleted"; name: string; id: string };
 
 export type CoreToHost = CoreResponse | CoreEvent;
 
-/** Storage partition of an app's BrowserView. */
-export const partition = (name: string): string => `persist:${name}`;
+/** Storage partition of an app's BrowserView, by app id (so a reused name starts empty). */
+export const partition = (id: string): string => `persist:${id}`;
 
 // ───────────────────────────── Core ↔ runtime WebSocket ─────────────────────────────
 // One connection per app window, at RUNTIME_WS_PATH on the app's own port. JSON text frames.
@@ -220,11 +321,39 @@ export const partition = (name: string): string => `persist:${name}`;
 export type LogLevel = "log" | "info" | "warn" | "error" | "debug";
 export type ErrorSource = "load" | "window" | "promise" | "render";
 
+/** One error seen while loading a page or a shadow. */
+export type PageError = { source: ErrorSource; message: string; stack?: string };
+
+/** The result of one check in `checks.ts`. */
+export type CheckResult = { name: string; ok: boolean; message?: string; ms: number };
+
 export type RuntimeToCore =
-  /** First message after connecting. `rev` is the rev the page was loaded for (from `?rev=`), if any. */
+  /**
+   * First message after connecting. `rev` is the page's `v` (from `?v=`), if any. A shadow never
+   * connects: it talks to its parent page's runtime, which speaks for it.
+   */
   | { t: "hello"; rev?: string }
   /** The entry module ran and the first render settled (or failed: errors were sent before this). */
   | { t: "ready"; rev?: string }
+  /** Answer to `try`: the shadow loaded `v`, rendered, and ran checks (`ok` only if all of that passed). */
+  | {
+      t: "attempt";
+      id: number;
+      ok: boolean;
+      errors: PageError[];
+      checks: CheckResult[];
+      /** The shadow's snapshot after its checks ran, when it rendered. */
+      snapshot?: string;
+    }
+  /** Answer to `swap`: the live page now runs `rev`, or failed and is reloading as `/?v=<rev>`. */
+  | { t: "swapped"; rev: string; ok: boolean; error?: string }
+  /** Answer to `eval`. `value` is JSON (or `String(x)` when not serializable), cut to EVAL_MAX_CHARS. */
+  | { t: "eval"; id: number; ok: true; value: string }
+  | { t: "eval"; id: number; ok: false; error: string }
+  /** Ask for the user-data feed after `since` (0: everything). Sent after every (re)connect. */
+  | { t: "data.sync"; since: number }
+  /** Write user data. All ops apply or none; answered by `data.ack` or `data.reject` with the same id. */
+  | { t: "data.write"; id: number; ops: DataOp[] }
   /** console.* calls; args are stringified and each cut to 2000 chars. */
   | { t: "log"; level: LogLevel; text: string; ts: number }
   /** Uncaught errors, unhandled rejections, module load failures, render errors from the SDK's boundary. */
@@ -232,19 +361,102 @@ export type RuntimeToCore =
   /** Answer to a snapshot request. */
   | { t: "snapshot"; id: number; text: string };
 
+// ───────────────────────────── User data ─────────────────────────────
+// User data is JSON documents in named collections, written only through these ops. The core keeps them
+// in `appDataDir(id)/USER_DB` (SQLite: the documents, and an append-only change feed whose seq never
+// repeats) and pushes every change to every runtime of the app. Not in git; never travels with the code.
+
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+/** Document ids: 1–128 chars, no control characters. Overlay collections use the dataset row's id. */
+export const DOC_ID_MAX = 128;
+/** Max size of one document, as JSON. */
+export const DOC_MAX_BYTES = 256_000;
+
+export type DataOp =
+  | { op: "put"; collection: string; id: string; doc: Json }
+  | { op: "delete"; collection: string; id: string };
+
+export type StoredDoc = { collection: string; id: string; doc: Json };
+export type Change = { seq: number; ts: number } & DataOp;
+
+/**
+ * The SDK's view of user data, provided by the runtime on `__magic.data`. In a shadow it is an
+ * in-memory fork of the parent page's: writes apply locally and reach nobody.
+ */
+export type DataTransport = {
+  /** Resolves after the first feed or snapshot has been applied. */
+  ready: Promise<void>;
+  /** Every document as of `seq`. */
+  current(): { seq: number; docs: StoredDoc[] };
+  /** Called with each batch of changes applied after `current()`; `reset` means re-read `current()`. */
+  subscribe(fn: (changes: Change[], reset: boolean) => void): () => void;
+  /** Apply ops (all or none). Rejects with the core's reason. Subscribers see the changes. */
+  write(ops: DataOp[]): Promise<void>;
+};
+
+// ───────────────────────────── Checks ─────────────────────────────
+
+/**
+ * What a check gets. Names match the snapshot's accessible names; every call waits up to 1 s for its
+ * target and throws if it is not there.
+ */
+export type CheckContext = {
+  /** Wait until `text` appears in the snapshot. */
+  see(text: string): Promise<void>;
+  /** Click the button, link, tab or checkbox with this accessible name. */
+  click(name: string): Promise<void>;
+  /** Type into the field labelled `label` (replacing its value), firing input events. */
+  type(label: string, text: string): Promise<void>;
+  snapshot(): string;
+  wait(ms: number): Promise<void>;
+};
+/** `checks.ts` default-exports one of these (the SDK's `checks()` helper only types it). */
+export type Checks = Record<string, (t: CheckContext) => void | Promise<void>>;
+export const CHECK_TIMEOUT_MS = 2000;
+export const CHECKS_TOTAL_MS = 5000;
+
 /**
  * What the runtime puts on `globalThis.__magic` for the SDK. The SDK's error boundary reports render
- * errors through it, and its store helper keeps local UI state through it (in the partition's
- * localStorage, so it survives reloads and relaunches).
+ * errors through it, `store()` keeps local UI state through it (in the partition's localStorage, so it
+ * survives reloads, swaps and relaunches), and collections read and write user data through `data`.
  */
 export type RuntimeGlobal = {
   reportError(error: unknown, source: ErrorSource): void;
   state: { get(key: string): unknown; set(key: string, value: unknown): void };
+  data: DataTransport;
+  /** True in a shadow page. */
+  shadow: boolean;
+  /**
+   * The SDK registers how to unmount what `render` mounted; the runtime calls it before a swap, then
+   * imports the new entry, which calls `render` again.
+   */
+  onDispose(fn: () => void): void;
 };
 
 export type CoreToRuntime =
-  /** Files changed: reload the page as `/?rev=<rev>`. M2 swaps in place instead. */
+  /** Reload the page as `/?v=<rev>` (app.json changed, or a swap failed). */
   | { t: "reload"; rev: string }
+  /**
+   * Load candidate `v` in a shadow: a hidden same-origin iframe at `/?v=<v>&shadow=1` whose runtime
+   * keeps `store()` state and user data in memory, starting from copies of the live page's. Wait for
+   * its ready, run `checks.ts` if `checks` (2 s each, 5 s in all), take a snapshot, answer `attempt`,
+   * remove the iframe. Nothing the shadow does is saved or sent to the core.
+   */
+  | { t: "try"; id: number; v: string; entry: string; checks: boolean }
+  /**
+   * Swap in place to `rev`: dispose the current generation (the SDK's root, and timers and listeners
+   * that app modules started), import `/<entry>?v=<rev>`, answer `swapped`. `store()` values and user
+   * data survive; on failure, reload.
+   */
+  | { t: "swap"; rev: string; entry: string }
+  /** Run `js` (an expression or a function body; `await` allowed) in the live page; answer `eval`. */
+  | { t: "eval"; id: number; js: string }
+  /** User-data changes after the runtime's `since`, in seq order (also pushed after every write). */
+  | { t: "data.feed"; seq: number; changes: Change[] }
+  /** Instead of a feed, when `since` is unknown or too old: every document, as of `seq`. */
+  | { t: "data.snapshot"; seq: number; docs: StoredDoc[] }
+  | { t: "data.ack"; id: number; seq: number }
+  | { t: "data.reject"; id: number; error: string }
   /** Send a {@link SNAPSHOT_FORMAT} text of the page. */
   | { t: "snapshot"; id: number };
 
@@ -258,7 +470,15 @@ export type CoreToRuntime =
  *   checkbox "Done" checked
  *   list (3)
  *     listitem "Buy milk"
- * Hidden nodes are skipped; text is collapsed; the whole is cut to SNAPSHOT_MAX_CHARS with a final
+ *   tablist
+ *     tab "Trips" selected
+ *   tabpanel "Trips"
+ *   dialog "New trip" modal
+ *   table "Stops"
+ *     columnheader "City | Country | Days"
+ *     row "Lisbon | Portugal | 2"
+ * A table row is one line, its cells joined by ` | `; a row holding controls prints as `row` with one
+ * `cell` line per cell beneath it. Hidden nodes are skipped; text is collapsed; the whole is cut to SNAPSHOT_MAX_CHARS with a final
  * `… (cut)` line.
  */
 export const SNAPSHOT_FORMAT = "a11y-text-v1";
@@ -266,6 +486,10 @@ export const SNAPSHOT_MAX_CHARS = 4000;
 
 /** How long app_write/app_open/app_create wait for `ready` after a reload or open. */
 export const READY_TIMEOUT_MS = 8000;
+/** How long the core waits for a shadow's `attempt`, and for `swapped`. */
+export const SHADOW_TIMEOUT_MS = 10000;
+/** app_eval results are cut to this many chars. */
+export const EVAL_MAX_CHARS = 4000;
 /** Log and error entries the core keeps per app (a ring buffer, lost on core restart). */
 export const LOG_BUFFER = 500;
 
@@ -293,8 +517,8 @@ export const MCP_SERVER = {
     "Magic builds real desktop apps on the user's Mac: each gets its own window, keeps its data, and can be relaunched later without you. When the user asks you to make, build or change an app, tool, timer, tracker, calculator or similar small program, build it in Magic with app_create (read magic://sdk first) rather than as a chat artifact or web page, unless they ask for one of those. Iterate with app_write; each call returns errors and a text snapshot of the window.",
 } as const;
 
-/** A file write: whole contents. */
-export type FileWrite = { path: string; content: string };
+/** A file write: whole contents. `base64` only under `data/` (binary datasets such as SQLite files). */
+export type FileWrite = { path: string; content: string; encoding?: "utf8" | "base64" };
 /** A string replacement: `old` must occur exactly once in the file's current content. */
 export type FilePatch = { path: string; old: string; new: string };
 
@@ -302,8 +526,11 @@ export type WriteError = {
   path?: string;
   line?: number;
   column?: number;
-  /** "transpile" rejects the write (nothing is saved); the others come from the reloaded page. */
-  kind: "transpile" | "patch" | "path" | ErrorSource;
+  /**
+   * "transpile", "patch", "path" and "dataset" are static: nothing was tried. The others come from the
+   * shadow ("check": a check failed; "timeout": the shadow didn't answer) or the reloaded page.
+   */
+  kind: "transpile" | "patch" | "path" | "dataset" | "check" | "timeout" | ErrorSource;
   message: string;
 };
 
@@ -313,7 +540,10 @@ export type ToolInputs = {
   app_create: { name: string; title: string; description?: string; files?: FileWrite[]; open?: boolean };
   /** Without paths: the file list. With paths: those files' contents. */
   app_read: { name: string; paths?: string[] };
-  /** All-or-nothing: paths, patches and transpile are checked first; then one commit and a reload. */
+  /**
+   * All-or-nothing. Static checks (paths, patches, transpile, datasets), then, if a window shows the app,
+   * the candidate is tried in a shadow; only if that passes is it committed and swapped in.
+   */
   app_write: {
     name: string;
     files?: FileWrite[];
@@ -325,8 +555,13 @@ export type ToolInputs = {
   /** Entries after `after` (a seq from an earlier call), newest `limit` (default 50). */
   app_logs: { name: string; after?: number; limit?: number };
   app_open: { name: string };
-  /** A new commit whose tree is `rev`'s (history is never rewritten), then a reload. */
+  /** A new commit whose tree is `rev`'s (history is never rewritten), tried and swapped like a write. */
   app_revert: { name: string; rev: string };
+  /** Newest first, `limit` default 20. */
+  app_history: { name: string; limit?: number };
+  app_eval: { name: string; js: string };
+  /** Asks the user to confirm in Magic's own dialog; moves the app and its data to the Trash. */
+  app_delete: { name: string };
 };
 
 /** The result of anything that reloads or opens an app. */
@@ -338,17 +573,32 @@ export type LoadResult = {
   snapshot?: string;
 };
 
+/** The result of a change: a write, a revert, or a create. */
+export type ChangeResult = LoadResult & {
+  /** Committed? false: nothing changed on disk or in the window, `errors` says why. */
+  saved: boolean;
+  /** Was the change tried in a shadow (a window showed the app)? false: static checks only. */
+  verified: boolean;
+  checks: CheckResult[];
+};
+
 export type LogEntry = { seq: number; ts: number; level: LogLevel; text: string };
+export type HistoryEntry = { rev: string; message: string; ts: number };
 
 export type ToolResults = {
   app_list: { apps: Pick<AppSummary, "name" | "title" | "open" | "rev">[] };
-  app_create: LoadResult;
+  app_create: ChangeResult;
   app_read: { files: { path: string; bytes: number; content?: string }[] };
-  app_write: LoadResult & { saved: boolean };
+  app_write: ChangeResult;
   app_snapshot: { open: boolean; snapshot?: string };
   app_logs: { entries: LogEntry[] };
   app_open: LoadResult;
-  app_revert: LoadResult;
+  app_revert: ChangeResult;
+  app_history: { entries: HistoryEntry[] };
+  /** `open: false`: no window shows the app, nothing ran. */
+  app_eval: { open: boolean; ok: boolean; value?: string; error?: string };
+  /** false: the user declined, or didn't answer in time. */
+  app_delete: { deleted: boolean };
 };
 
 export type ToolName = keyof ToolInputs;
@@ -363,7 +613,7 @@ const files = {
   type: "array",
   items: {
     type: "object",
-    properties: { path: str(), content: str() },
+    properties: { path: str(), content: str(), encoding: { type: "string", enum: ["utf8", "base64"] } },
     required: ["path", "content"],
   },
 };
@@ -396,7 +646,7 @@ export const TOOLS: Record<ToolName, { description: string; inputSchema: JsonSch
   },
   app_write: {
     description:
-      "Write files and/or apply patches (old must match once), all or nothing. Reloads the app; returns errors and a text snapshot.",
+      "Write files and/or apply patches (old must match once), all or nothing. Tried in a hidden copy first (load, render, checks.ts); kept only if that passes, then swapped in live keeping state. Returns errors, check results and a text snapshot.",
     inputSchema: {
       type: "object",
       properties: {
@@ -434,8 +684,27 @@ export const TOOLS: Record<ToolName, { description: string; inputSchema: JsonSch
     inputSchema: { type: "object", properties: { name }, required: ["name"] },
   },
   app_revert: {
-    description: "Restore an app to an earlier rev (a sha or HEAD~n) as a new commit, and reload it.",
+    description:
+      "Restore an app's code to an earlier rev (a sha or HEAD~n) as a new commit, tried and swapped in like a write. User data is untouched.",
     inputSchema: { type: "object", properties: { name, rev: str() }, required: ["name", "rev"] },
+  },
+  app_history: {
+    description: "An app's committed changes, newest first: rev, message, time.",
+    inputSchema: {
+      type: "object",
+      properties: { name, limit: { type: "integer" } },
+      required: ["name"],
+    },
+  },
+  app_eval: {
+    description:
+      "Run JavaScript in the open app's page (an expression, or a body with return; await allowed). Returns the result as JSON.",
+    inputSchema: { type: "object", properties: { name, js: str() }, required: ["name", "js"] },
+  },
+  app_delete: {
+    description:
+      "Delete an app. The user must confirm in Magic; the app and its data go to the Trash. Only when the user asks.",
+    inputSchema: { type: "object", properties: { name }, required: ["name"] },
   },
 };
 

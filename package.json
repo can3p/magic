@@ -6,11 +6,13 @@
     "check-q": "bun tools/qrun.ts check",
     "test-q": "bun tools/qrun.ts test",
     "lint-q": "bun tools/qrun.ts lint",
-    "site": "bun website/build.ts --out site"
+    "site": "bun website/build.ts --out site",
+    "eval": "bun evals/run.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@types/bun": "^1.4.5",
+    "@types/sql.js": "^1.16.1",
     "happy-dom": "^21.0.4",
     "playwright": "^1.65.2",
     "typescript": "^7.0.2"
@@ -21,6 +23,7 @@
     "@preact/signals": "^2.11.4",
     "isomorphic-git": "^1.45.7",
     "preact": "^11.3.0",
+    "sql.js": "^1.17.0",
     "zod": "^4.6.7"
   }
 }

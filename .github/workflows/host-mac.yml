@@ -1,6 +1,7 @@
 # Build the Magic host as 0.0.1 and 0.0.2 on a macOS runner, install 0.0.1, and check the core,
 # launcher, an app window, window-frame persistence and the self-update to 0.0.2 from a local feed laid out
-# like GitHub Releases' latest/download. Results: report.json and screenshots, uploaded as an artifact.
+# like GitHub Releases' latest/download. It also opens an app through its Spotlight stub, registers a hotkey,
+# and deletes the app (stub gone, folder in the trash). Results: report.json and screenshots, uploaded as an artifact.
 name: Host (macOS)
 
 # The only check of the Electrobun code (Linux CI can't run it): PRs that touch the host, or by hand.
@@ -18,9 +19,12 @@ jobs:
     timeout-minutes: 45
     env:
       MAGIC_FEED: http://localhost:8765
+      MAGIC_CI_HOOKS: "1"
       OUT: ${{ github.workspace }}/host-out
       MAGIC_DATA_DIR: ${{ github.workspace }}/host-run/data
       MAGIC_APPS_DIR: ${{ github.workspace }}/host-run/apps
+      MAGIC_STUBS_DIR: ${{ github.workspace }}/host-run/stubs
+      MAGIC_TRASH_DIR: ${{ github.workspace }}/host-run/trash
     steps:
       - uses: actions/checkout@v4
       - name: Bun version from package.json
@@ -57,7 +61,7 @@ jobs:
           sleep 1; curl -fsS "$MAGIC_FEED/" > /dev/null && echo "feed up"
       - name: Seed apps
         run: |
-          mkdir -p "$MAGIC_DATA_DIR" "$MAGIC_APPS_DIR"
+          mkdir -p "$MAGIC_DATA_DIR" "$MAGIC_APPS_DIR" "$MAGIC_STUBS_DIR" "$MAGIC_TRASH_DIR"
           if [ -d examples/pomodoro ]; then
             cp -R examples/pomodoro "$MAGIC_APPS_DIR/pomodoro"
             (cd "$MAGIC_APPS_DIR/pomodoro" && git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm seed)
@@ -112,9 +116,61 @@ jobs:
               && grep -q pomodoro "$OUT/mcp-mcpb.json" && ok_b=true
           fi
           jq -n --argjson a "$ok_a" --argjson b "$ok_b" '{mcpDirect: $a, mcpbLauncher: $b}' > "$OUT/mcp-checks.json"
+          cat "$OUT/mcp-checks.json"; tail -n 5 "$OUT/mcp-direct.err" "$OUT/mcp-mcpb.err" 2>/dev/null || true
+      - name: Stub opens its app, hotkey registers, delete removes stub and trashes the folder
+        run: |
+          # The host is driven through $MAGIC_DATA_DIR/report-cmd (MAGIC_HOST_REPORT=1 only).
+          bun_bin=$(find "$APP" -type f -name bun -perm -u+x | head -1)
+          magic_js=$(find "$APP" -type f -path '*cli/magic.js' | head -1)
+          cmd() { echo "$*" > "$MAGIC_DATA_DIR/report-cmd"; for _ in $(seq 1 20); do [ -f "$MAGIC_DATA_DIR/report-cmd" ] || break; sleep 0.5; done; }
+          # one app_list probe -> the open flag of pomodoro, as raw text ("true", "false" or "null")
+          is_open() {
+            "$bun_bin" "$GITHUB_WORKSPACE/host/mcp-probe.ts" "$bun_bin" "$magic_js" mcp 2>/dev/null \
+              | jq -r '(.appList.structuredContent // (.appList.content[0].text | fromjson)) | .apps[] | select(.name=="pomodoro") | .open' 2>/dev/null || echo null
+          }
+          stub=$(find "$MAGIC_STUBS_DIR" -maxdepth 1 -name '*.app' -type d | head -1)
+          echo "stub: ${stub:-none}" | tee "$OUT/stub.txt"
+          if [ -n "$stub" ]; then
+            { echo "--- ls"; ls -lR "$stub"; echo "--- Info.plist"; plutil -p "$stub/Contents/Info.plist";
+              echo "--- executable"; cat "$stub/Contents/MacOS/"*; } >> "$OUT/stub.txt" 2>&1
+          fi
+          if [ -n "$stub" ]; then
+            # is the stub a registered application for Spotlight/LaunchServices? raw values
+            sleep 3
+            { echo "--- mdls"; mdls -name kMDItemContentType -name kMDItemKind "$stub";
+              echo "--- lsregister -dump (first lines)";
+              /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump \
+                | awk -v p="$stub" '/^--------------------/ { if (hit) exit; buf=""; next } { buf = buf $0 "\n" } index($0, p) { hit=1 } END { if (hit) printf "%s", buf }' | head -n 60;
+              echo "--- codesign -dv"; codesign -dv "$stub" 2>&1;
+              echo "--- mdimport -t -d1"; mdimport -t -d1 "$stub" 2>&1 | head -n 30; } > "$OUT/stub-registration.txt" 2>&1 || true
+            mdls -raw -name kMDItemContentType "$stub" > "$OUT/stub-content-type.txt" 2>&1 || true
+            cat "$OUT/stub-registration.txt"
+          fi
+          cat "$OUT/stub.txt"
+          # close the app's window, then open the stub: the app's runtime must connect again
+          cmd close pomodoro; sleep 2
+          echo "open before stub: $(is_open)" | tee "$OUT/stub-open.txt"
+          [ -n "$stub" ] && open "$stub"
+          opened=null
+          for _ in $(seq 1 30); do opened=$(is_open); [ "$opened" = true ] && break; sleep 1; done
+          echo "open after stub: $opened" | tee -a "$OUT/stub-open.txt"
+          echo "$opened" > "$OUT/stub-opened.txt"
+          # a global hotkey (an unused function key combination)
+          cmd hotkey pomodoro Ctrl+Alt+Shift+F13; sleep 1
+          jq '.hotkey' "$MAGIC_DATA_DIR/host-report.json" | tee "$OUT/hotkey.json" || true
+          # the seeded app and its port, recorded before the delete removes them
+          seeded=false; [ -d "$MAGIC_APPS_DIR/pomodoro" ] && seeded=true; echo "$seeded" > "$OUT/seeded.txt"
+          port=$(jq -r '.apps[0].port // empty' "$MAGIC_DATA_DIR/host-report.json" 2>/dev/null)
+          portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
+          echo "port ${port:-none} answers: $portok" | tee "$OUT/port.txt"; echo "$portok" > "$OUT/port-ok.txt"
+          # delete through the host (core app.delete; the confirm dialog is the one part a person clicks)
+          cmd delete pomodoro
+          for _ in $(seq 1 20); do jq -e '.deleteCheck' "$MAGIC_DATA_DIR/host-report.json" > /dev/null 2>&1 && break; sleep 1; done
+          jq '.deleteCheck, .hotkey' "$MAGIC_DATA_DIR/host-report.json" | tee "$OUT/delete.json" || true
+          { echo "--- stubs dir"; ls -la "$MAGIC_STUBS_DIR"; echo "--- trash"; ls -la "$MAGIC_TRASH_DIR"; echo "--- apps dir"; ls -la "$MAGIC_APPS_DIR"; } 2>&1 | tee "$OUT/after-delete.txt"
+          cp "$MAGIC_DATA_DIR/host-report.json" "$OUT/host-report-after-delete.json" 2>/dev/null || true
           # the host applies the update only after this file exists
           touch "$MAGIC_DATA_DIR/allow-apply"
-          cat "$OUT/mcp-checks.json"; tail -n 5 "$OUT/mcp-direct.err" "$OUT/mcp-mcpb.err" 2>/dev/null || true
       - name: Wait for the update to 0.0.2
         run: |
           for _ in $(seq 1 240); do
@@ -132,17 +188,29 @@ jobs:
           r1="$OUT/host-report-0.0.1.json"; r2="$OUT/host-report-0.0.2.json"
           j() { jq -r "$1" "$2" 2>/dev/null || echo null; }
           socket=false; [ -S "$MAGIC_DATA_DIR/core.sock" ] && socket=true
-          pomodoro=false; [ -d "$MAGIC_APPS_DIR/pomodoro" ] && pomodoro=true
+          # recorded before the delete step removed the app
+          pomodoro=false; [ "$(cat "$OUT/seeded.txt" 2>/dev/null)" = true ] && pomodoro=true
           app=$(j '.moved.app // empty' "$r1")
-          port=$(j '.apps[0].port // empty' "$r1")
-          portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
+          portok=false; [ "$(cat "$OUT/port-ok.txt" 2>/dev/null)" = true ] && portok=true
           open=$(j '.moved.openBeforeClose // false' "$r1")
           persisted=$(j '.moved.persisted // false' "$r1")
           reopened=$(j '.moved.reopenedWhereLeft // false' "$r1")
           mcp=$(cat "$OUT/mcp-checks.json" 2>/dev/null || echo '{}')
+          rd="$OUT/host-report-after-delete.json"
+          stubOpened=false; [ "$(cat "$OUT/stub-opened.txt" 2>/dev/null)" = true ] && stubOpened=true
+          stubIsApp=false
+          { [ "$(cat "$OUT/stub-content-type.txt" 2>/dev/null)" = com.apple.application-bundle ] \
+            || grep -qiE '(bundle id|identifier):.*dev\.magic\.app\.stub' "$OUT/stub-registration.txt" 2>/dev/null; } && stubIsApp=true
+          stubMade=false; grep -q 'CFBundleIdentifier' "$OUT/stub.txt" 2>/dev/null && stubMade=true
+          hotkeyReg=false; [ "$(j '.hotkey.registered // false' "$rd")" = true ] && hotkeyReg=true
+          stubGone=false; [ "$(j '.deleteCheck.stubGone // false' "$rd")" = true ] && stubGone=true
+          trashed=false; [ "$(j '.deleteCheck.trash | length' "$rd")" -ge 1 ] 2>/dev/null && trashed=true
+          appFolderGone=false; [ ! -d "$MAGIC_APPS_DIR/pomodoro" ] && appFolderGone=true
           jq -n \
             --argjson socket "$socket" --argjson pomodoro "$pomodoro" --argjson portAnswers "$portok" \
             --arg open "$open" --arg launcher "$(j '.launcher.shown // false' "$r1")" \
+            --argjson stubMade "$stubMade" --argjson stubIsApp "$stubIsApp" --argjson stubOpened "$stubOpened" --argjson hotkeyReg "$hotkeyReg" \
+            --argjson stubGone "$stubGone" --argjson trashed "$trashed" --argjson appFolderGone "$appFolderGone" \
             --arg persisted "$persisted" --arg reopened "$reopened" --argjson mcp "$mcp" \
             --arg v1 "$(j '.version.version // empty' "$r1")" --arg v2 "$(j '.version.version // empty' "$r2")" \
             --arg check "$(j '.updaterCheck.updateAvailable // empty' "$r1")" \
@@ -155,6 +223,13 @@ jobs:
                  appRuntimeConnected: ($open == "true"),
                  windowFramePersisted: ($persisted == "true"),
                  windowReopensWhereLeft: ($reopened == "true"),
+                 stubCreated: $stubMade,
+                 stubIsApplication: $stubIsApp,
+                 stubOpensApp: $stubOpened,
+                 hotkeyRegistered: $hotkeyReg,
+                 deletedStubGone: $stubGone,
+                 deletedFolderInTrash: $trashed,
+                 deletedAppFolderGone: $appFolderGone,
                  mcpDirect: ($mcp.mcpDirect // false),
                  mcpbLauncher: ($mcp.mcpbLauncher // false),
                  updateFound: ($check == "true"),

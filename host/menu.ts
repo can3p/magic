@@ -15,12 +15,15 @@ export const ACTION = {
   about: "about",
 } as const;
 export const openAction = (name: string): string => `open:${name}`;
+export const deleteAction = (name: string): string => `delete:${name}`;
+export const parseDeleteAction = (a: string): string | undefined =>
+  a.startsWith("delete:") ? a.slice(7) : undefined;
 export const parseOpenAction = (a: string): string | undefined =>
   a.startsWith("open:") ? a.slice(5) : undefined;
 
 export type MenuState = { apps: AppSummary[]; update: UpdateState };
 
-/** The menu bar menu: version, updates, launcher, one item per app with its open state, connect an agent, quit. */
+/** The menu bar menu: version, updates, launcher, one item per app with its open state, one Delete… per app, connect an agent, quit. */
 export function buildMenu(state: MenuState): MenuItem[] {
   const view = updateView(state.update);
   const items: MenuItem[] = [
@@ -45,6 +48,12 @@ export function buildMenu(state: MenuState): MenuItem[] {
         label: `${a.open ? "● " : "○ "}${a.title}${a.open ? " (open)" : ""}`,
         action: openAction(a.name),
       });
+    }
+  }
+  if (state.apps.length > 0) {
+    items.push({ type: "divider" });
+    for (const a of state.apps) {
+      items.push({ type: "normal", label: `Delete ${a.title}…`, action: deleteAction(a.name) });
     }
   }
   items.push({ type: "divider" }, { type: "normal", label: "Connect an agent…", action: ACTION.connect });
