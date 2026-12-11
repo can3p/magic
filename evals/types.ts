@@ -81,7 +81,7 @@ export type EvalCtx = {
   userData(app: string, collection?: string): Promise<StoredDoc[]>;
   /** Write one document into a collection through the page, as the app's own code would. */
   putDoc(app: string, collection: string, id: string, doc: unknown): Promise<void>;
-  /** Errors the app's page reported (uncaught, load, render), from app_logs. */
+  /** Errors the final app reports on a fresh load (uncaught, load, render), from app_logs: it reloads the app. */
   pageErrors(app: string): Promise<string[]>;
   /** What the eval's `setup` made: fixture URLs and files, by name. */
   vars: Record<string, string>;

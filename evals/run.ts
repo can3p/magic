@@ -123,11 +123,17 @@ export async function runEval(
       grants: async (app) => (await core.request("grants.list", {})).find((a) => a.name === app),
       audit: (app) => core.request("audit.list", { app, limit: 200 }),
       pageErrors: async (app) => {
-        const r = (await conn.call("app_logs", { name: app })).structured as {
-          entries: { level: string; text: string }[];
-        };
+        // The final app's errors only: reload it and read what it reports from then on. Errors of earlier
+        // versions, which the agent may have fixed since, don't count (checks judge the result, not steps).
+        type Logs = { entries: { seq: number; level: string; text: string }[] };
+        const last = (await conn.call("app_logs", { name: app, limit: 1 })).structured as Logs;
+        const after = last.entries.at(-1)?.seq ?? 0;
+        core.host.errors.delete(app);
+        await conn.call("app_eval", { name: app, js: "setTimeout(() => location.reload(), 0); return true" });
+        await new Promise((r) => setTimeout(r, 3000));
+        const fresh = (await conn.call("app_logs", { name: app, after, limit: 100 })).structured as Logs;
         return [
-          ...r.entries.filter((e) => e.level === "error").map((e) => e.text),
+          ...fresh.entries.filter((e) => e.level === "error").map((e) => e.text),
           ...(core.host.errors.get(app) ?? []),
         ];
       },
