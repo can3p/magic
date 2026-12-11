@@ -28,8 +28,15 @@ export function makeContext(page: CheckPage, deps: CheckDeps): CheckContext {
       await waitFor(`text ${JSON.stringify(text)}`, () => snap().includes(text));
     },
     click: async (name) => {
-      const el = await waitFor(`button, link or checkbox ${JSON.stringify(name)}`, () =>
-        findByName(page.doc.body as unknown as Node, name, ["button", "link", "checkbox", "radio", "switch"]),
+      const el = await waitFor(`button, tab, link or checkbox ${JSON.stringify(name)}`, () =>
+        findByName(page.doc.body as unknown as Node, name, [
+          "button",
+          "tab",
+          "link",
+          "checkbox",
+          "radio",
+          "switch",
+        ]),
       );
       (el as HTMLElement).click();
     },

@@ -2,7 +2,17 @@
 
 import { SNAPSHOT_MAX_CHARS } from "../core/contracts.ts";
 
-const SKIP_TAGS = new Set(["script", "style", "template", "noscript", "head", "title", "meta", "link"]);
+const SKIP_TAGS = new Set([
+  "script",
+  "style",
+  "template",
+  "noscript",
+  "head",
+  "title",
+  "meta",
+  "link",
+  "caption",
+]);
 const ELEMENT = 1;
 const TEXT = 3;
 const CUT_LINE = "… (cut)";
@@ -97,6 +107,14 @@ const KNOWN_ROLES = new Set([
   "list",
   "listitem",
   "img",
+  "tablist",
+  "tab",
+  "tabpanel",
+  "dialog",
+  "table",
+  "row",
+  "columnheader",
+  "cell",
 ]);
 
 function roleOf(el: El): string | null {
@@ -109,6 +127,10 @@ function roleOf(el: El): string | null {
   if (t === "ul" || t === "ol") return "list";
   if (t === "li") return "listitem";
   if (t === "img") return "img";
+  if (t === "table") return "table";
+  if (t === "tr") return "row";
+  if (t === "th") return el.getAttribute("scope") === "row" ? "cell" : "columnheader";
+  if (t === "td") return "cell";
   if (t === "select") return "combobox";
   if (t === "textarea") return "textbox";
   if (t === "input") {
@@ -122,6 +144,18 @@ function roleOf(el: El): string | null {
 }
 
 const INTERACTIVE = "button,a[href],input,select,textarea,ul,ol,img,h1,h2,h3,h4,h5,h6,[role]";
+
+/** The cells (`td`, `th`, role cell or columnheader) that belong to this row, not to a nested one. */
+function rowCells(row: Element): Element[] {
+  return Array.from(row.querySelectorAll("*")).filter((c) => {
+    const r = roleOf(c as El);
+    return (
+      (r === "cell" || r === "columnheader") &&
+      c.parentElement?.closest("tr,[role=row]") === row &&
+      !isHidden(c)
+    );
+  });
+}
 
 function line(depth: number, role: string, name: string, extra: string[] = []): string {
   return `${"  ".repeat(depth)}${[role, ...(name ? [quote(name)] : []), ...extra].join(" ")}`;
@@ -187,6 +221,48 @@ function walk(node: Node, depth: number, out: string[], inLabel: boolean): void 
       out.push(line(depth, role, accessibleName(el, false), value ? [`value=${quote(value)}`] : []));
       return;
     }
+    case "tablist":
+    case "tabpanel":
+    case "dialog": {
+      const extra = role === "dialog" && el.getAttribute("aria-modal") === "true" ? ["modal"] : [];
+      out.push(line(depth, role, accessibleName(el, false), extra));
+      for (const c of Array.from(el.childNodes)) walk(c, depth + 1, out, inLabel);
+      return;
+    }
+    case "tab": {
+      const selected = el.getAttribute("aria-selected") === "true";
+      out.push(line(depth, role, accessibleName(el, true), selected ? ["selected"] : []));
+      return;
+    }
+    case "table": {
+      const caption = Array.from(el.children).find((c) => tagOf(c) === "caption");
+      const name = accessibleName(el, false) || (caption ? collapse(caption.textContent) : "");
+      out.push(line(depth, role, name));
+      for (const c of Array.from(el.childNodes)) walk(c, depth + 1, out, inLabel);
+      return;
+    }
+    case "row": {
+      // One line per row: its cells' text joined with " | ". A row with controls in it lists its cells.
+      const cells = rowCells(el);
+      const joined = cells.map((c) => collapse(textOf(c))).join(" | ");
+      if (cells.some((c) => c.querySelector(INTERACTIVE))) {
+        out.push(line(depth, role, accessibleName(el, false)));
+        for (const c of cells) walk(c, depth + 1, out, inLabel);
+      } else if (cells.length > 0 && cells.every((c) => roleOf(c as El) === "columnheader")) {
+        out.push(line(depth, "columnheader", joined));
+      } else {
+        out.push(line(depth, role, joined));
+      }
+      return;
+    }
+    case "columnheader":
+    case "cell": {
+      if (el.querySelector(INTERACTIVE)) {
+        out.push(line(depth, role, ""));
+        for (const c of Array.from(el.childNodes)) walk(c, depth + 1, out, inLabel);
+      } else out.push(line(depth, role, accessibleName(el, true)));
+      return;
+    }
     case "list": {
       const items = Array.from(el.children).filter((c) => !SKIP_TAGS.has(tagOf(c)) && !isHidden(c));
       const n = items.filter((c) => roleOf(c as El) === "listitem").length;
@@ -227,7 +303,7 @@ export function describe(el: Element): { role: string; name: string } | null {
   const t = tagOf(e);
   let name: string;
   if (role === "button" && t === "input") name = collapse(e.getAttribute("aria-label") ?? e.value ?? "");
-  else if (role === "button" || role === "heading") name = accessibleName(e, true);
+  else if (role === "button" || role === "heading" || role === "tab") name = accessibleName(e, true);
   else if (role === "link") name = accessibleName(e, true);
   else if (role === "checkbox" || role === "radio" || role === "switch")
     name = accessibleName(e, t !== "input");

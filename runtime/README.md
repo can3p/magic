@@ -18,7 +18,9 @@ script loaded before the entry module) and calls `install` from `runtime.ts`:
   parent's, taken through `parent.__magicHost`; errors and readiness go to the parent the same way.
 - `data.ts`: the `DataTransport` (`data.sync` after every connect, feed and snapshot in, writes acked or
   rejected) and the in-memory fork a shadow uses.
-- `snapshot.ts`: the `a11y-text-v1` text of a DOM subtree, and the name lookup `t` uses.
+- `snapshot.ts`: the `a11y-text-v1` text of a DOM subtree, and the name lookup `t` uses. Besides the basic roles
+  it prints `tablist`, `tab` (`selected`), `tabpanel`, `dialog` (`modal`) and tables: `table`, then one line per row,
+  `row "a | b"` (the header row as `columnheader "A | B"`); a row holding controls lists its `cell`s instead.
 
 Tests (`runtime.test.ts`, `live.test.ts`) run `install` on happy-dom windows with a fake WebSocket, a fake
 module importer and, for shadows, a second window installed with the parent's `__magicHost`.
