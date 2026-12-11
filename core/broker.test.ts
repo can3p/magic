@@ -3,12 +3,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import git from "isomorphic-git";
 import { appOrigin, type CoreEvent, type GrantItem, type Json, RUNTIME_WS_PATH, TOOLS } from "./contracts.ts";
 import { type Driver, DriverError, method } from "./drivers/driver.ts";
+import { driver as realNet, setResolver } from "./drivers/net/index.ts";
 import { GrantStore } from "./grants.ts";
+import { startBridge } from "./mcp/index.ts";
 import { type Core, createOps, dataRequests, tableNameFor } from "./ops.ts";
 
 type Msg = Record<string, unknown>;
@@ -32,6 +35,17 @@ const urlArgs = (a: Json): { url: string } => {
   return { url: a.url };
 };
 
+/** A promise a fake driver waits on, released by the test. */
+function gate() {
+  let open: () => void = () => {};
+  const p = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { p, open, waiting: false };
+}
+let coverGate = gate();
+let runGate = gate();
+
 const net: Driver = {
   key: "net",
   items(request) {
@@ -53,8 +67,26 @@ const net: Driver = {
         if (hostOf(a.url) === "boom.test") throw new Error("kaput");
         return { status: 200 };
       },
-      summary: (a) => `GET ${a.url}`,
+      summary: (a) => {
+        const u = new URL(a.url);
+        return `GET ${u.origin}${u.pathname}`;
+      },
       bytes: () => 12,
+    }),
+    /** Its cover waits (as net's does on DNS) until the test opens `coverGate`. */
+    slow: method<{ url: string }>({
+      kind: "read",
+      parse: urlArgs,
+      cover: async (a, allowed) => {
+        coverGate.waiting = true;
+        await coverGate.p;
+        return allowed.find((g) => g.item === hostOf(a.url));
+      },
+      run: async () => {
+        ran.push("slow");
+        return null;
+      },
+      summary: () => "slow",
     }),
     open: method<{ url: string }>({
       kind: "write",
@@ -104,6 +136,21 @@ const files: Driver = {
         ctx.push("early");
         const timer = setInterval(() => ctx.push("tick"), 20);
         ctx.signal.addEventListener("abort", () => clearInterval(timer));
+        return { size: 1 };
+      },
+      summary: (a) => `watch ${a.path}`,
+    }),
+    /** A stream whose first answer waits until the test opens `runGate`. */
+    slowWatch: method<{ path: string }>({
+      kind: "read",
+      stream: true,
+      parse: (a) => ({ path: String((a as { path?: unknown })?.path) }),
+      cover: (a, allowed) => allowed.find((g) => g.item === `read+watch:${a.path}`),
+      run: async (_a, ctx) => {
+        ctx.push("early");
+        runGate.waiting = true;
+        await runGate.p;
+        ctx.push("late");
         return { size: 1 };
       },
       summary: (a) => `watch ${a.path}`,
@@ -197,9 +244,11 @@ afterEach(async () => {
   for (const f of cleanup.splice(0).reverse()) await f();
   ran.length = 0;
   streams.length = 0;
+  coverGate = gate();
+  runGate = gate();
 });
 
-async function setup() {
+async function setup(drivers: Record<string, Driver> = DRIVERS) {
   const root = await mkdtemp(join(tmpdir(), "magic-broker-"));
   const p = { appsDir: join(root, "apps"), dataDir: join(root, "data"), libDir: join(root, "lib") };
   await mkdir(p.libDir, { recursive: true });
@@ -219,7 +268,7 @@ async function setup() {
     snapshotTimeoutMs: 300,
     shadowTimeoutMs: 300,
     grantTimeoutMs: 300,
-    drivers: DRIVERS,
+    drivers,
   });
   await core.start();
   cleanup.push(async () => {
@@ -231,6 +280,7 @@ async function setup() {
     core,
     events,
     root,
+    paths: { ...p, socket: join(p.dataDir, "core.sock"), token: join(p.dataDir, "core.token") },
     async create(name: string, capabilities?: Record<string, unknown>) {
       await core.app_create({ name, title: name, open: false });
       if (capabilities) await h.caps(name, capabilities);
@@ -266,6 +316,46 @@ async function setup() {
     audit: (app?: string) => core.auditList(app ? { app } : {}),
   };
   return h;
+}
+
+type ToolReply = { isError?: boolean; content: { text: string }[] };
+/** Speak the bridge protocol and MCP's JSON-RPC on the core's socket: hello, initialize, then each call. */
+async function mcpCalls(
+  socket: string,
+  tokenFile: string,
+  calls: { name: string; arguments: unknown }[],
+): Promise<ToolReply[]> {
+  const token = fs.readFileSync(tokenFile, "utf8").trim();
+  const s = connect(socket);
+  const replies = new Map<number, ToolReply>();
+  let buf = "";
+  const done = new Promise<void>((resolve, reject) => {
+    s.on("error", reject);
+    s.on("data", (d) => {
+      buf += d.toString();
+      let nl = buf.indexOf("\n");
+      while (nl >= 0) {
+        const m = JSON.parse(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+        nl = buf.indexOf("\n");
+        if (typeof m.id === "number" && m.id > 0) replies.set(m.id, m.result ?? m.error);
+        if (replies.size === calls.length) resolve();
+      }
+    });
+  });
+  const line = (m: unknown) => s.write(`${JSON.stringify(m)}\n`);
+  line({ magic: "bridge/1", token });
+  line({
+    jsonrpc: "2.0",
+    id: 0,
+    method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } },
+  });
+  line({ jsonrpc: "2.0", method: "notifications/initialized" });
+  for (const [i, c] of calls.entries()) line({ jsonrpc: "2.0", id: i + 1, method: "tools/call", params: c });
+  await done;
+  s.destroy();
+  return calls.map((_c, i) => replies.get(i + 1) as ToolReply);
 }
 
 async function until<T>(f: () => T | undefined, ms = 1000): Promise<T> {
@@ -339,6 +429,7 @@ describe("each refusal", () => {
       ok: false,
       code: "refused",
     });
+    expect(h.audit("app")[0]).toMatchObject({ outcome: "denied", summary: "GET https://refused.test/" });
     expect(await pg.call("net", "fetch", { nope: 1 })).toMatchObject({ ok: false, code: "invalid" });
     expect(await pg.call("midi", "send", {})).toMatchObject({ ok: false, code: "invalid" });
     expect(await pg.call("net", "constructor", {})).toMatchObject({ ok: false, code: "invalid" });
@@ -480,6 +571,22 @@ describe("who decides", () => {
         "grant_request",
       ].sort(),
     );
+    // Through the real MCP bridge, the host's grant methods are no tools.
+    const bridge = await startBridge({ ops: h.core, paths: h.paths as never, version: "0" });
+    try {
+      const names = ["grant.set", "grant.answer", "answerGrant", "setGrant", "grant_set", "grant_answer"];
+      const replies = await mcpCalls(
+        h.paths.socket,
+        h.paths.token,
+        names.map((n) => ({ name: n, arguments: { app: "app", id: req.id, decisions, state: "allowed" } })),
+      );
+      for (const [i, r] of replies.entries()) {
+        expect(r.isError).toBe(true);
+        expect(r.content[0]?.text).toBe(`unknown tool: ${names[i]}`);
+      }
+    } finally {
+      await bridge.close();
+    }
     await h.caps("app", { net: ["a.test"], notifications: true });
     await h.core.app_revert({ name: "app", rev: "HEAD~1" });
     expect(await h.states("app")).toEqual({ "a.test": "pending" });
@@ -549,8 +656,12 @@ describe("who decides", () => {
       "Touch ID",
     );
     await expect(set({ app: "app", driver: "net", item: "a.test", state: "yes" })).rejects.toThrow();
-    await expect(set({ app: "app", driver: "net", item: "z.test", state: "allowed" })).rejects.toThrow();
-    await expect(set({ app: "nope", driver: "net", item: "a.test", state: "allowed" })).rejects.toThrow();
+    await expect(set({ app: "app", driver: "net", item: "z.test", state: "denied" })).rejects.toThrow(
+      "app does not request net:z.test",
+    );
+    await expect(set({ app: "nope", driver: "net", item: "a.test", state: "denied" })).rejects.toThrow(
+      'no app named "nope"',
+    );
     await expect(
       set({ app: "app", driver: "net", item: "a.test", state: "allowed", touchId: 1 }),
     ).rejects.toThrow();
@@ -668,6 +779,83 @@ describe("grants are keyed by app id", () => {
     const pg2 = await h.page("app");
     expect(await pg2.call("net", "fetch", { url: "https://a.test/" })).toMatchObject({ code: "not-granted" });
     expect(h.audit("app").map((e) => e.outcome)).toEqual(["denied", "ok"]);
+  });
+});
+
+describe("races and the audit", () => {
+  test("a revoke while cover waits refuses the call, and run is never called", async () => {
+    const h = await setup();
+    await h.create("app", { net: ["a.test"] });
+    await h.allowAll("app");
+    const pg = await h.page("app");
+    const r = pg.call("net", "slow", { url: "https://a.test/" });
+    await until(() => (coverGate.waiting ? true : undefined));
+    await h.core.setGrant({ app: "app", driver: "net", item: "a.test", state: "denied" });
+    coverGate.open();
+    expect(await r).toMatchObject({ ok: false, code: "not-granted" });
+    expect(ran).toEqual([]);
+    expect(h.audit("app")[0]).toMatchObject({ method: "slow", outcome: "denied" });
+  });
+
+  test("a stream revoked before its first answer is refused and delivers no events", async () => {
+    const h = await setup();
+    await h.create("app", { files: [{ path: "/a" }] });
+    await h.allowAll("app");
+    const pg = await h.page("app");
+    const r = pg.call("files", "slowWatch", { path: "/a" });
+    await until(() => (runGate.waiting ? true : undefined));
+    await h.core.setGrant({ app: "app", driver: "files", item: "read+watch:/a", state: "denied" });
+    runGate.open();
+    expect(await r).toMatchObject({ ok: false, code: "not-granted" });
+    await Bun.sleep(40);
+    expect(pg.got.filter((m) => m.t === "cap.event")).toEqual([]);
+  });
+
+  test("the audit stores the driver's summary (no query string); a not-granted call is audited denied", async () => {
+    const h = await setup();
+    await h.create("app", { net: ["a.test", "b.test"] });
+    await h.decide("app", () => [{ driver: "net", item: "a.test", allow: true }]);
+    const pg = await h.page("app");
+    await pg.call("net", "fetch", { url: "https://a.test/p?secret=1" });
+    await pg.call("net", "fetch", { url: "https://b.test/q?secret=2" });
+    const [denied, ok] = h.audit("app");
+    expect(ok).toMatchObject({ outcome: "ok", summary: "GET https://a.test/p" });
+    expect(denied).toMatchObject({ outcome: "denied", summary: "GET https://b.test/q" });
+    expect(JSON.stringify(h.audit("app"))).not.toContain("secret");
+  });
+
+  test("with the real net driver, a URL's ?token= never reaches the audit", async () => {
+    const restore = setResolver(async () => [{ address: "192.0.2.1", family: 4 }]);
+    try {
+      const h = await setup({ ...DRIVERS, net: realNet });
+      await h.create("app", { net: ["api.example.com"] });
+      const pg = await h.page("app");
+      const r = await pg.call("net", "fetch", { url: "https://api.example.com/v1/x?token=hunter2" });
+      expect(r).toMatchObject({ ok: false, code: "not-granted" });
+      const [e] = h.audit("app");
+      expect(e).toMatchObject({ outcome: "denied", summary: "GET https://api.example.com/v1/x" });
+      expect(JSON.stringify(h.audit("app"))).not.toContain("token");
+      expect(String(r.error)).not.toContain("hunter2");
+    } finally {
+      restore();
+    }
+  });
+
+  test("an answer to a request of a deleted app changes nothing for a new app of the same name", async () => {
+    const h = await setup();
+    await h.create("app", { net: ["a.test"] });
+    h.core.grant_request({ name: "app" });
+    const old = await until(() => h.requests().at(-1));
+    await h.core.deleteApp("app");
+    await h.create("app", { net: ["a.test"] });
+    h.core.answerGrant({
+      id: old.id,
+      decisions: [{ driver: "net", item: "a.test", allow: true, touchId: true }],
+    });
+    await Bun.sleep(20);
+    expect(await h.states("app")).toEqual({ "a.test": "pending" });
+    const pg = await h.page("app");
+    expect(await pg.call("net", "fetch", { url: "https://a.test/" })).toMatchObject({ code: "not-granted" });
   });
 });
 

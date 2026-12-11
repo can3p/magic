@@ -147,10 +147,12 @@ export class Broker {
 
     // The grant check: the driver names the covering item; only an allowed one counts.
     const status = this.deps.status(name);
-    const allowed = allowedOf(status, driverKey);
+    let allowed = allowedOf(status, driverKey);
     let covering: GrantItem | undefined;
     try {
       const c = await method.cover(args, allowed, this.deps.env);
+      // cover may wait (DNS): a revoke meanwhile must count, so check against the grants as they are now.
+      allowed = allowedOf(this.deps.status(name), driverKey);
       covering = c && allowed.find((a) => grantKey(a) === grantKey(c));
     } catch (e) {
       return failed(e, summary, e instanceof DriverError && e.code === "refused" ? "denied" : "error");
