@@ -18,8 +18,8 @@ function files(dir: string, rel = ""): string[] {
 }
 
 describe("examples", () => {
-  test("there are the three reference apps", () => {
-    expect(apps.sort()).toEqual(["calculator", "pomodoro", "todo"]);
+  test("there are the four reference apps", () => {
+    expect(apps.sort()).toEqual(["calculator", "pomodoro", "todo", "trip"]);
   });
 
   for (const name of apps) {
@@ -59,9 +59,45 @@ describe("examples", () => {
   }
 
   test("the todo and pomodoro apps keep their state with store()", () => {
-    for (const name of ["todo", "pomodoro"]) {
+    for (const name of ["todo", "pomodoro", "trip"]) {
       const source = readFileSync(join(ROOT, name, "main.tsx"), "utf8");
       expect(source).toContain("store(");
     }
+  });
+
+  test("trip: user data in collections, a bundled dataset with stable ids, and checks", () => {
+    const dir = join(ROOT, "trip");
+    const read = (f: string) => readFileSync(join(dir, f), "utf8");
+    const sources = files(dir)
+      .filter((f) => SOURCE.test(f))
+      .map(read)
+      .join("\n");
+    expect(sources).toContain(
+      'collection<{ name: string; start: string; end: string; notes: string }>("trips")',
+    );
+    expect(sources).toMatch(/collection<[^>]*>\("wishlist", \{ of: "places" \}\)/);
+    expect(sources).toMatch(/^dataset\("places"\);$/m);
+    expect(sources).toContain("FROM places p LEFT JOIN wishlist w");
+
+    const meta = JSON.parse(read("data/places/dataset.json")) as {
+      name: string;
+      file: string;
+      id: string;
+      rows: number;
+      license: string;
+      columns: { name: string }[];
+    };
+    expect(meta.name).toBe("places");
+    expect(meta.license).toBe("CC0-1.0");
+    const [header, ...rows] = read(`data/places/${meta.file}`).trim().split("\n");
+    const cols = (header ?? "").split(",");
+    expect(cols).toEqual(meta.columns.map((c) => c.name));
+    expect(rows.length).toBe(meta.rows);
+    const ids = rows.map((r) => r.split(",")[cols.indexOf(meta.id)]);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const checks = read("checks.ts");
+    expect(checks).toContain("export default checks(");
+    expect((checks.match(/^ {2}"[^"]+": async/gm) ?? []).length).toBeGreaterThanOrEqual(2);
   });
 });

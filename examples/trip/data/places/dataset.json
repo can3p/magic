@@ -1,0 +1,17 @@
+{
+  "name": "places",
+  "file": "places.csv",
+  "format": "csv",
+  "id": "id",
+  "version": 1,
+  "rows": 20,
+  "columns": [
+    { "name": "id", "type": "text" },
+    { "name": "name", "type": "text" },
+    { "name": "country", "type": "text" },
+    { "name": "lat", "type": "real" },
+    { "name": "lon", "type": "real" }
+  ],
+  "source": "written by hand for this example",
+  "license": "CC0-1.0"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "trip",
+  "title": "Trip planner",
+  "description": "Plan trips and keep a wishlist of places",
+  "window": { "width": 520, "height": 700 }
+}
