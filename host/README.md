@@ -15,14 +15,28 @@ The native shell: per-app windows, launcher, menu bar, updater. Electrobun 2 on 
   `GlobalShortcut`); pressing it opens the app.
 - `delete.ts`: the native confirm for core `confirm` events (answered with `confirm.answer`), Delete in the
   launcher and menu bar (confirm naming the app, then `app.delete`), and cleanup on `app.deleted`.
+- `grant-sheet.ts`: the grant sheet for core `grant.request` events: the model ("<App title> wants to…", one
+  row per item), its frame (over the app's window, or centered on screen), choices → `grant.answer` (Touch ID
+  for each sensitive item allowed; only helper exit 0 allows), one sheet per app (a newer request replaces it
+  unanswered), closing without Done → an answer with no decisions. The page is `app/src/sheet/index.html`,
+  served on a loopback-and-token server like the launcher.
+- `touch-id.ts` and `auth/main.swift`: the Touch ID helper (`LAContext`, `.deviceOwnerAuthentication`; exit 0
+  ok, 1 failed, cancelled or timed out, 2 unavailable). `bun run auth` in `app/` compiles it with `swiftc`
+  (macOS) and signs it ad hoc into `app/bundle/auth/magic-auth`; the build copies it into Magic.app as
+  `Contents/Resources/app/auth/magic-auth` (`MAGIC_AUTH_HELPER` overrides the path). Missing helper: unavailable.
+- `navigation.ts`: an app's BrowserView may navigate only within its own origin (Electrobun navigation rules
+  and `will-navigate`); popups open nothing. Core `open.url` opens http(s) URLs in the default browser.
+- `ci-hooks.ts`: the gate of the CI-only `report-cmd` hook (MAGIC_HOST_REPORT=1 and `ci-hooks.flag`, which only
+  builds with MAGIC_CI_HOOKS=1 contain) and its `grant` command.
 - `onboarding/`: the "Connect an agent" window (first launch and tray): installs the `.mcpb` into Claude Desktop,
   copies the `claude mcp add` line (built by `cli/install.ts`). `bun run bundle` also bundles `cli/magic.ts` into
   the app's resources as `cli/magic.js`, next to the core.
 - `app/`: the Electrobun project (`src/bun/index.ts` is the main process, `src/launcher/` the launcher view).
   `tsc` skips it; build it on macOS with `bun run bundle` then `hutch electrobun build --env=stable`.
   Env: `MAGIC_VERSION`, `MAGIC_FEED` (update feed, default GitHub Releases `latest/download`),
-  `MAGIC_HOST_REPORT=1` (writes `host-report.json` to the data dir, self-tests and takes `close`/`hotkey`/`delete`
-  lines from `report-cmd` in the data dir; used by CI only).
+  `MAGIC_HOST_REPORT=1` (writes `host-report.json` to the data dir and self-tests; in builds with the CI flag
+  it also takes `open`/`close`/`hotkey`/`delete`/`grant` lines from `report-cmd` in the data dir; CI only).
 
 `.github/workflows/host-mac.yml` builds 0.0.1 and 0.0.2, installs 0.0.1 and checks the whole path
-including the update. The ones the Linux tests cannot cover are listed in the workflow report.
+including the update, and the grant sheet (cancel, allow and deny), the navigation lock and the Touch ID
+helper's exit code without a user. The ones the Linux tests cannot cover are listed in the workflow report.

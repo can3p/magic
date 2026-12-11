@@ -1,5 +1,6 @@
 // Speaks MCP over stdio to a server command (host-mac.yml uses it on the installed app): initialize,
-// tools/list, tools/call app_list. Prints {tools, appList} as JSON; exits 1 on any failure or after 30 s.
+// tools/list, tools/call app_list, and with MCP_PROBE_CALL='{"name":…,"arguments":{…}}' one more tool call.
+// Prints {tools, appList, call?} as JSON; exits 1 on any failure or after MCP_PROBE_TIMEOUT_MS (default 30 s).
 // Usage: bun host/mcp-probe.ts <command> [args...]
 import { LineReader } from "./lines.ts";
 
@@ -39,7 +40,7 @@ const timer = setTimeout(() => {
   console.error("mcp-probe: timed out");
   child.kill();
   process.exit(1);
-}, 30_000);
+}, Number(process.env.MCP_PROBE_TIMEOUT_MS) || 30_000);
 
 try {
   await call("initialize", {
@@ -50,7 +51,15 @@ try {
   send({ jsonrpc: "2.0", method: "notifications/initialized" });
   const list = (await call("tools/list", {})) as { tools?: { name: string }[] };
   const appList = await call("tools/call", { name: "app_list", arguments: {} });
-  console.log(JSON.stringify({ tools: (list.tools ?? []).map((t) => t.name), appList }));
+  const extra = process.env.MCP_PROBE_CALL;
+  const result = extra ? await call("tools/call", JSON.parse(extra)) : undefined;
+  console.log(
+    JSON.stringify({
+      tools: (list.tools ?? []).map((t) => t.name),
+      appList,
+      ...(extra ? { call: result } : {}),
+    }),
+  );
   clearTimeout(timer);
   child.kill();
   process.exit(0);

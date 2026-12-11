@@ -43,6 +43,7 @@ jobs:
         working-directory: host/app
         run: |
           bun run bundle
+          bun run auth
           MAGIC_VERSION="$VERSION" hutch electrobun build --env=stable
           ls -la artifacts
           app=$(find build -maxdepth 4 -name '*.app' -type d | head -1)

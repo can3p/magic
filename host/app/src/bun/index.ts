@@ -6,7 +6,10 @@
 // url, frame, autoResize}), Screen.getAllDisplays, Updater.*, Utils.quit, Utils.showNotification,
 // Utils.showMessageBox, ApplicationMenu.setApplicationMenu/on("application-menu-clicked"),
 // GlobalShortcut.register/unregister/isRegistered(accelerator) and Session.fromPartition(p).clearStorageData()
-// (both unverified: the types were not at hand on Linux; every call is guarded and the failure is logged).
+// (both unverified: the types were not at hand on Linux; every call is guarded and the failure is logged),
+// and for the grant sheet and the navigation lock: BrowserView.setNavigationRules(rules), BrowserView.on
+// ("will-navigate"|"new-window-open") with `event.response = { allow }`, Utils.openExternal(url) (all
+// unverified, guarded; the host report records which exist).
 import {
   appendFileSync,
   existsSync,
@@ -27,9 +30,17 @@ import {
   paths,
   type Registry,
 } from "../../../../core/contracts.ts";
+import { ciHooksEnabled, parseGrantCommand } from "../../../ci-hooks.ts";
 import { CoreClient } from "../../../core-client.ts";
 import { answerConfirm, onAppDeleted, requestDelete, type ShowDialog } from "../../../delete.ts";
 import { FrameTracker } from "../../../frame-tracker.ts";
+import {
+  type GrantRequest,
+  GrantSheets,
+  helperOutcome,
+  sheetFrame,
+  sheetRoute,
+} from "../../../grant-sheet.ts";
 import { Hotkeys, normalizeHotkey } from "../../../hotkeys.ts";
 import {
   ACTION,
@@ -38,6 +49,7 @@ import {
   parseDeleteAction,
   parseOpenAction,
 } from "../../../menu.ts";
+import { navigationAllowed, navigationRules, openableUrl } from "../../../navigation.ts";
 import onboardingHtml from "../../../onboarding/index.html" with { type: "text" };
 import {
   CLAUDE_DESKTOP_APP,
@@ -54,6 +66,7 @@ import {
   updateChrome,
 } from "../../../placement.ts";
 import { findIcon, removeStub, type StubHooks, type StubTools, stubsDir, syncStubs } from "../../../stubs.ts";
+import { helperPath, runTouchId } from "../../../touch-id.ts";
 import {
   checkFailed,
   checkStarted,
@@ -68,12 +81,13 @@ import {
   updateView,
 } from "../../../update-state.ts";
 import launcherHtml from "../launcher/index.html" with { type: "text" };
+import sheetHtml from "../sheet/index.html" with { type: "text" };
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 const REPORT = process.env.MAGIC_HOST_REPORT === "1";
-// The report-cmd hook (it deletes apps without a dialog) needs the build-time flag file as well as REPORT.
-const CI_HOOKS =
-  REPORT && existsSync(`${process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`}/ci-hooks.flag`);
+// The report-cmd hook (it deletes apps and answers grant sheets without a person) needs the build-time flag
+// file as well as REPORT (host/ci-hooks.ts).
+const CI_HOOKS = ciHooksEnabled(REPORT, process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`);
 const P = paths();
 mkdirSync(P.dataDir, { recursive: true });
 
@@ -103,6 +117,7 @@ const resources = process.env.MAGIC_RESOURCES ?? `${import.meta.dir}/..`;
 const coreEntry = process.env.MAGIC_CORE_ENTRY ?? `${resources}/core/main.js`;
 const magicJs = process.env.MAGIC_CLI_ENTRY ?? `${resources}/cli/magic.js`;
 const libDir = process.env[ENV.libDir] ?? `${resources}/lib`;
+const authHelper = process.env.MAGIC_AUTH_HELPER ?? helperPath(resources);
 
 // ───────────── state ─────────────
 let apps: AppSummary[] = [];
@@ -157,6 +172,12 @@ const core = new CoreClient({
           log,
         });
         void afterDelete(ev.name, ev.id);
+        break;
+      case "grant.request":
+        showGrantSheet(ev);
+        break;
+      case "open.url":
+        openExternal(ev.name, ev.url);
         break;
     }
   },
@@ -345,6 +366,7 @@ function openAppWindow(app: AppSummary) {
     autoResize: true,
   } as never);
   windows.set(app.name, { win, view });
+  lockNavigation(app, view);
   const created = win.getFrame() as Frame;
   const info: Record<string, unknown> = {
     opened: true,
@@ -402,6 +424,65 @@ function openAppWindow(app: AppSummary) {
     if (windows.get(app.name)?.win === win) windows.delete(app.name);
     tracker.flush();
   });
+}
+
+// ───────────── navigation lock and openExternal ─────────────
+const navigation = {
+  blocked: [] as { app: string; url: string; how: string }[],
+  allowed: 0,
+  rulesApi: false,
+  eventsApi: false,
+};
+type NavEvent = { data?: { url?: string }; response?: unknown };
+type LockableView = {
+  setNavigationRules?: (rules: string[]) => void;
+  on?: (name: string, fn: (e: NavEvent) => void) => void;
+};
+
+/** The app's page may only navigate within its own origin; popups (window.open, target=_blank) open nothing. */
+function lockNavigation(app: AppSummary, view: BrowserView) {
+  const v = view as unknown as LockableView;
+  try {
+    if (typeof v.setNavigationRules === "function") {
+      v.setNavigationRules(navigationRules(app.url));
+      navigation.rulesApi = true;
+    }
+  } catch (e) {
+    log(`navigation rules ${app.name}: ${e}`);
+  }
+  try {
+    if (typeof v.on !== "function") return;
+    v.on("will-navigate", (e) => {
+      const url = e?.data?.url;
+      const allow = navigationAllowed(app.url, url);
+      if (allow) navigation.allowed++;
+      else navigation.blocked.push({ app: app.name, url: String(url), how: "will-navigate" });
+      try {
+        e.response = { allow };
+      } catch {}
+      if (!allow) note("navigation", navigation);
+    });
+    v.on("new-window-open", (e) => {
+      navigation.blocked.push({ app: app.name, url: String(e?.data?.url ?? e?.data), how: "new-window" });
+      note("navigation", navigation);
+    });
+    navigation.eventsApi = true;
+  } catch (e) {
+    log(`navigation events ${app.name}: ${e}`);
+  }
+  note("navigation", navigation);
+}
+
+/** Core `open.url` (`net.open`, granted hosts only): the default browser, never a Magic window. */
+function openExternal(name: string, url: string) {
+  const open = (Utils as unknown as { openExternal?: (url: string) => unknown }).openExternal;
+  const ok = openableUrl(url) && typeof open === "function";
+  try {
+    if (ok) open(url);
+  } catch (e) {
+    log(`openExternal ${name}: ${e}`);
+  }
+  note("openUrl", { name, url, opened: ok });
 }
 
 function resizeView(view: BrowserView, f: Frame) {
@@ -471,6 +552,74 @@ const launcherServer = Bun.serve({
     return new Response("not found", { status: 404 });
   },
 });
+
+// ───────────── grant sheet: a Magic window over the app's (same loopback-and-token scheme) ─────────────
+const sheetToken = crypto.randomUUID();
+const sheetServer = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch(req) {
+    const url = new URL(req.url);
+    const prefix = `/${sheetToken}`;
+    if (!url.pathname.startsWith(prefix)) return new Response("not found", { status: 404 });
+    return sheetRoute(sheets, sheetHtml, req.method, url.pathname.slice(prefix.length), () => req.json());
+  },
+});
+
+const sheets = new GrantSheets({
+  open(model) {
+    const owner = windows.get(model.app.name)?.win;
+    let ownerFrame: Frame | undefined;
+    try {
+      ownerFrame = owner?.getFrame() as Frame | undefined;
+    } catch {}
+    const frame = sheetFrame(ownerFrame, screens(), model.rows.length);
+    const win = new BrowserWindow({
+      title: model.title,
+      url: `http://127.0.0.1:${sheetServer.port}/${sheetToken}/${model.sheet}`,
+      frame,
+    });
+    win.on("close", () => void sheets.closed(model.sheet));
+    try {
+      win.focus();
+    } catch {}
+    note("grantSheet", {
+      seq: sheets.shown,
+      id: model.id,
+      app: model.app.name,
+      title: model.title,
+      items: model.rows.map((r) => r.key),
+      overAppWindow: !!ownerFrame,
+      frame,
+    });
+    return win;
+  },
+  answer: (params) => core.request("grant.answer", params),
+  confirm: async (reason) => {
+    const code = await runTouchId(authHelper, reason);
+    note("touchId", { code, outcome: helperOutcome(code) });
+    return code;
+  },
+  answered(model, decisions, how) {
+    log(`grant sheet ${model.app.name} #${model.id}: ${how}, ${decisions.length} decision(s)`);
+    note("grantAnswer", { id: model.id, app: model.app.name, how, decisions });
+    if (REPORT)
+      core.request("grants.list", {}).then(
+        (list) => note("grantsAfter", list),
+        (e) => note("grantsAfter", String(e)),
+      );
+  },
+  log,
+});
+
+function showGrantSheet(ev: GrantRequest) {
+  try {
+    sheets.show(ev);
+  } catch (e) {
+    log(`grant sheet ${ev.app.name}: ${e}`);
+    note("grantSheetError", String(e));
+  }
+}
 
 function showLauncher() {
   if (launcher) {
@@ -641,6 +790,7 @@ async function quit() {
   tracker.flush();
   await core.shutdown();
   launcherServer.stop(true);
+  sheetServer.stop(true);
   onboardingServer.stop(true);
   Utils.quit();
   setTimeout(() => process.exit(0), 2000);
@@ -654,6 +804,7 @@ async function main() {
   onboardingVersion = local.version;
   coreEnv[ENV.version] = version;
   note("version", { version, channel: local.channel, pid: process.pid });
+  note("authHelper", { path: authHelper, exists: existsSync(authHelper), ciHooks: CI_HOOKS });
 
   tray = new Tray({ title: "Magic" });
   tray.on("tray-clicked", (e: unknown) => {
@@ -687,8 +838,9 @@ async function main() {
 
 /**
  * With MAGIC_HOST_REPORT=1: the workflow drives the host through `<dataDir>/report-cmd` (one line, removed once
- * handled): `close <app>` closes its window, `hotkey <app> <accelerator>` pins a hotkey and records whether
- * the shortcut is registered, `delete <app>` deletes the app without the dialog (a person clicks it; CI can't).
+ * handled): `open <app>` opens its window, `close <app>` closes it, `hotkey <app> <accelerator>` pins a hotkey
+ * and records whether the shortcut is registered, `delete <app>` deletes the app without the dialog (a person
+ * clicks it; CI can't), `grant <app> …` answers or cancels its grant sheet (host/ci-hooks.ts).
  */
 async function reportCommands() {
   const file = `${P.dataDir}/report-cmd`;
@@ -699,6 +851,17 @@ async function reportCommands() {
     rmSync(file, { force: true });
     try {
       if (cmd === "close") windows.get(name)?.win.close();
+      if (cmd === "open") {
+        const app = apps.find((a) => a.name === name);
+        if (app) openAppWindow(app);
+      }
+      if (cmd === "grant") {
+        const g = parseGrantCommand([name, ...rest]);
+        const model = g && sheets.forApp(g.app);
+        if (!g || !model) note("reportCommandError", `grant ${name}: ${g ? "no sheet open" : "malformed"}`);
+        else if ("cancel" in g) await sheets.closed(model.sheet);
+        else await sheets.done(model.sheet, g.choices);
+      }
       if (cmd === "hotkey") {
         const problem = await pinApp(name, { hotkey: rest.join("+") });
         await Bun.sleep(500);
@@ -757,7 +920,8 @@ async function selfCheck() {
     }
     return false;
   };
-  const app = apps[0];
+  // An app that requests capabilities would ask for grants on open: the window check uses one that doesn't.
+  const app = apps.find((a) => !a.grants) ?? apps[0];
   let after: Frame | undefined;
   let saved: Frame | undefined;
   try {

@@ -16,3 +16,12 @@ test("the launcher footer shows the version and the update button from the model
   expect(launcher).toContain('"/update"');
   expect(launcher).toContain('"/update/" + action');
 });
+
+test("the grant sheet page reads its model, offers Allow / Deny per row and posts the choices on Done", () => {
+  const sheet = readFileSync(`${import.meta.dir}/app/src/sheet/index.html`, "utf8");
+  expect(sheet).toContain('base + "/model"');
+  expect(sheet).toContain('["allow", "deny"]');
+  expect(sheet).toContain('id="done"');
+  expect(sheet).toContain('base + "/done"');
+  expect(sheet).toContain("JSON.stringify({ choices })");
+});

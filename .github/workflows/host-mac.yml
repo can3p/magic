@@ -1,7 +1,10 @@
 # Build the Magic host as 0.0.1 and 0.0.2 on a macOS runner, install 0.0.1, and check the core,
 # launcher, an app window, window-frame persistence and the self-update to 0.0.2 from a local feed laid out
 # like GitHub Releases' latest/download. It also opens an app through its Spotlight stub, registers a hotkey,
-# and deletes the app (stub gone, folder in the trash). Results: report.json and screenshots, uploaded as an artifact.
+# and deletes the app (stub gone, folder in the trash). A second app requests capabilities: its grant sheet is
+# shown, cancelled (items stay pending), then answered through the CI hook (net allowed, notifications denied);
+# its page is refused a navigation to another origin, and the Touch ID helper's exit code is recorded.
+# Results: report.json and screenshots, uploaded as an artifact.
 name: Host (macOS)
 
 # The only check of the Electrobun code (Linux CI can't run it): PRs that touch the host, or by hand.
@@ -46,6 +49,7 @@ jobs:
         run: |
           hutch --version | tee "$OUT/versions.txt"
           bun run bundle 2>&1 | tee "$OUT/bundle.log"
+          bun run auth 2>&1 | tee "$OUT/auth-build.log"
           MAGIC_VERSION=0.0.1 hutch electrobun build --env=stable 2>&1 | tee "$OUT/build-1.log"
           app=$(find build -maxdepth 4 -name '*.app' -type d | head -1)
           echo "app: $app" >> "$OUT/versions.txt"
@@ -65,9 +69,17 @@ jobs:
           if [ -d examples/pomodoro ]; then
             cp -R examples/pomodoro "$MAGIC_APPS_DIR/pomodoro"
             (cd "$MAGIC_APPS_DIR/pomodoro" && git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm seed)
+            # weather: requests net to a local server and notifications (the grant sheet step answers them)
+            cp -R examples/pomodoro "$MAGIC_APPS_DIR/weather"
+            jq '.name = "weather" | .title = "Weather" | .capabilities = { net: ["127.0.0.1:8766"], notifications: true }' \
+              examples/pomodoro/app.json > "$MAGIC_APPS_DIR/weather/app.json"
+            (cd "$MAGIC_APPS_DIR/weather" && git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm seed)
           else
             echo "examples/pomodoro missing: no app to open" | tee "$OUT/seed.txt"
           fi
+          # the other origin: net's granted host, and where the navigation check tries to send the page
+          mkdir -p "$RUNNER_TEMP/other" && echo "other origin" > "$RUNNER_TEMP/other/index.html"
+          (cd "$RUNNER_TEMP/other" && nohup python3 -m http.server 8766 --bind 127.0.0.1 > "$OUT/other.log" 2>&1 &)
       - name: Install 0.0.1, stop everything, start the installed app
         run: |
           # The built .app is a self-extracting installer. Run it once, wait until it is done, stop every
@@ -117,6 +129,61 @@ jobs:
           fi
           jq -n --argjson a "$ok_a" --argjson b "$ok_b" '{mcpDirect: $a, mcpbLauncher: $b}' > "$OUT/mcp-checks.json"
           cat "$OUT/mcp-checks.json"; tail -n 5 "$OUT/mcp-direct.err" "$OUT/mcp-mcpb.err" 2>/dev/null || true
+      - name: Grant sheet (cancel, then allow and deny), navigation lock, Touch ID helper
+        run: |
+          # The sheet is answered through $MAGIC_DATA_DIR/report-cmd (`grant <app> …`, CI builds only).
+          bun_bin=$(find "$APP" -type f -name bun -perm -u+x | head -1)
+          magic_js=$(find "$APP" -type f -path '*cli/magic.js' | head -1)
+          report="$MAGIC_DATA_DIR/host-report.json"
+          cmd() { echo "$*" > "$MAGIC_DATA_DIR/report-cmd"; for _ in $(seq 1 20); do [ -f "$MAGIC_DATA_DIR/report-cmd" ] || break; sleep 0.5; done; }
+          probe() { MCP_PROBE_TIMEOUT_MS=150000 MCP_PROBE_CALL="$1" "$bun_bin" "$GITHUB_WORKSPACE/host/mcp-probe.ts" "$bun_bin" "$magic_js" mcp; }
+          # the tool result of the probe's extra call, as JSON
+          res() { jq -c '.call.structuredContent // (.call.content[0].text | fromjson)' "$1" 2>/dev/null || echo null; }
+          sheet_seq() { jq -r '.grantSheet.seq // 0' "$report" 2>/dev/null || echo 0; }
+          wait_sheet() { for _ in $(seq 1 30); do [ "$(sheet_seq)" -gt "$1" ] && return 0; sleep 1; done; return 1; }
+          ask='{"name":"grant_request","arguments":{"name":"weather"}}'
+          jq '.authHelper' "$report" | tee "$OUT/auth-helper.json" || true
+          cmd open weather; sleep 5
+          # 1. a sheet closed without Done: grant_request returns with every item still pending
+          before=$(sheet_seq)
+          (probe "$ask" > "$OUT/grant-cancel.json" 2> "$OUT/grant-cancel.err") & p1=$!
+          shown=false; wait_sheet "$before" && shown=true; echo "$shown" > "$OUT/sheet-shown.txt"
+          jq '.grantSheet' "$report" | tee "$OUT/sheet-1.json" || true
+          sleep 2; screencapture -x "$OUT/grant-sheet.png" || true
+          cmd grant weather cancel
+          wait $p1 || true
+          res "$OUT/grant-cancel.json" | tee "$OUT/grant-cancel-result.json"
+          # 2. the same request answered: net allowed, notifications denied
+          before=$(sheet_seq)
+          (probe "$ask" > "$OUT/grant-answer.json" 2> "$OUT/grant-answer.err") & p2=$!
+          wait_sheet "$before" || true
+          cmd grant weather net:127.0.0.1:8766=allow notifications:notifications=deny
+          wait $p2 || true
+          res "$OUT/grant-answer.json" | tee "$OUT/grant-answer-result.json"
+          sleep 2
+          jq '{grantAnswer, grantsAfter, reportCommandError}' "$report" | tee "$OUT/grants-after.json" || true
+          { echo "--- grants.db"; sqlite3 "$MAGIC_DATA_DIR/grants.db" .dump; } > "$OUT/grants-db.txt" 2>&1 || true
+          # 3. the page tries to leave its origin (and to open a popup); it must still be on its own origin after
+          go='{"name":"app_eval","arguments":{"name":"weather","js":"setTimeout(() => { window.open(\"http://127.0.0.1:8766/\"); location.href = \"http://127.0.0.1:8766/\"; }, 200); return \"sent\""}}'
+          probe "$go" > "$OUT/nav-go.json" 2> "$OUT/nav-go.err" || true
+          sleep 4
+          probe '{"name":"app_eval","arguments":{"name":"weather","js":"location.origin"}}' > "$OUT/nav-after.json" 2> "$OUT/nav-after.err" || true
+          res "$OUT/nav-after.json" | tee "$OUT/nav-after-result.json"
+          jq '.navigation' "$report" | tee "$OUT/navigation.json" || true
+          screencapture -x "$OUT/after-navigation.png" || true
+          # 4. the Touch ID helper, run with no one at the keyboard (5 s timeout): expected 1 (failed/timed out) or 2 (unavailable)
+          helper=$(find "$APP" -type f -name magic-auth | head -1)
+          echo "helper: ${helper:-none}" | tee "$OUT/helper.txt"
+          code=missing
+          if [ -n "$helper" ]; then
+            codesign -dv "$helper" >> "$OUT/helper.txt" 2>&1 || true
+            ("$helper" "check the Magic CI helper" 5 > "$OUT/helper.log" 2>&1; echo $? > "$OUT/helper-code.txt") &
+            for _ in $(seq 1 30); do [ -s "$OUT/helper-code.txt" ] && break; sleep 1; done
+            if [ -s "$OUT/helper-code.txt" ]; then code=$(cat "$OUT/helper-code.txt"); else pkill -f magic-auth || true; code=hung; fi
+          fi
+          echo "$code" > "$OUT/helper-code.txt"
+          echo "helper exit: $code"; cat "$OUT/helper.txt" "$OUT/helper.log" 2>/dev/null || true
+          cmd close weather
       - name: Stub opens its app, hotkey registers, delete removes stub and trashes the folder
         run: |
           # The host is driven through $MAGIC_DATA_DIR/report-cmd (MAGIC_HOST_REPORT=1 only).
@@ -160,7 +227,7 @@ jobs:
           jq '.hotkey' "$MAGIC_DATA_DIR/host-report.json" | tee "$OUT/hotkey.json" || true
           # the seeded app and its port, recorded before the delete removes them
           seeded=false; [ -d "$MAGIC_APPS_DIR/pomodoro" ] && seeded=true; echo "$seeded" > "$OUT/seeded.txt"
-          port=$(jq -r '.apps[0].port // empty' "$MAGIC_DATA_DIR/host-report.json" 2>/dev/null)
+          port=$(jq -r '.apps[] | select(.name == "pomodoro") | .port // empty' "$MAGIC_DATA_DIR/host-report.json" 2>/dev/null)
           portok=false; [ -n "$port" ] && curl -fsS -m 5 "http://127.0.0.1:$port/" > /dev/null 2>&1 && portok=true
           echo "port ${port:-none} answers: $portok" | tee "$OUT/port.txt"; echo "$portok" > "$OUT/port-ok.txt"
           # delete through the host (core app.delete; the confirm dialog is the one part a person clicks)
@@ -206,12 +273,25 @@ jobs:
           stubGone=false; [ "$(j '.deleteCheck.stubGone // false' "$rd")" = true ] && stubGone=true
           trashed=false; [ "$(j '.deleteCheck.trash | length' "$rd")" -ge 1 ] 2>/dev/null && trashed=true
           appFolderGone=false; [ ! -d "$MAGIC_APPS_DIR/pomodoro" ] && appFolderGone=true
+          sheetShown=false; [ "$(cat "$OUT/sheet-shown.txt" 2>/dev/null)" = true ] && sheetShown=true
+          cancelPending=false
+          jq -e '.asked == true and (.items | length) > 0 and all(.items[]; .state == "pending")' "$OUT/grant-cancel-result.json" > /dev/null 2>&1 && cancelPending=true
+          answered=false
+          jq -e '([.items[] | select(.driver == "net")][0].state == "allowed") and ([.items[] | select(.driver == "notifications")][0].state == "denied")' \
+            "$OUT/grant-answer-result.json" > /dev/null 2>&1 && answered=true
+          navBlocked=false
+          jq -e '.ok == true and ((.value // "") | test("127\\.0\\.0\\.1:41[0-9]{3}"))' "$OUT/nav-after-result.json" > /dev/null 2>&1 && navBlocked=true
+          helperCode=$(cat "$OUT/helper-code.txt" 2>/dev/null || echo missing)
+          helperOk=false; { [ "$helperCode" = 1 ] || [ "$helperCode" = 2 ]; } && helperOk=true
+          helperInApp=false; grep -q '"exists": true' "$OUT/auth-helper.json" 2>/dev/null && helperInApp=true
           jq -n \
             --argjson socket "$socket" --argjson pomodoro "$pomodoro" --argjson portAnswers "$portok" \
             --arg open "$open" --arg launcher "$(j '.launcher.shown // false' "$r1")" \
             --argjson stubMade "$stubMade" --argjson stubIsApp "$stubIsApp" --argjson stubOpened "$stubOpened" --argjson hotkeyReg "$hotkeyReg" \
             --argjson stubGone "$stubGone" --argjson trashed "$trashed" --argjson appFolderGone "$appFolderGone" \
             --arg persisted "$persisted" --arg reopened "$reopened" --argjson mcp "$mcp" \
+            --argjson sheetShown "$sheetShown" --argjson cancelPending "$cancelPending" --argjson answered "$answered" \
+            --argjson navBlocked "$navBlocked" --argjson helperOk "$helperOk" --argjson helperInApp "$helperInApp" --arg helperCode "$helperCode" \
             --arg v1 "$(j '.version.version // empty' "$r1")" --arg v2 "$(j '.version.version // empty' "$r2")" \
             --arg check "$(j '.updaterCheck.updateAvailable // empty' "$r1")" \
             --slurpfile nums "$r1" --arg installed "$(cat "$OUT/installed-version.txt" 2>/dev/null)" \
@@ -232,10 +312,17 @@ jobs:
                  deletedAppFolderGone: $appFolderGone,
                  mcpDirect: ($mcp.mcpDirect // false),
                  mcpbLauncher: ($mcp.mcpbLauncher // false),
+                 grantSheetShown: $sheetShown,
+                 grantSheetCancelLeavesPending: $cancelPending,
+                 grantSheetAllowAndDeny: $answered,
+                 navigationToOtherOriginRefused: $navBlocked,
+                 touchIdHelperInApp: $helperInApp,
+                 touchIdHelperExitWithoutUser: $helperOk,
                  updateFound: ($check == "true"),
                  updatedTo002: ($v2 == "0.0.2")
                },
-               detail: { versionBefore: $v1, versionAfter: $v2, windowNumbers: ($nums[0].moved // null), installedVersion: $installed } }' > "$OUT/report.json"
+               detail: { versionBefore: $v1, versionAfter: $v2, windowNumbers: ($nums[0].moved // null), installedVersion: $installed,
+                         touchIdHelperExit: $helperCode, navigation: ($nums[0].navigation // null) } }' > "$OUT/report.json"
           cat "$OUT/report.json"
           echo "--- app log"; tail -n 60 "$OUT/app-1.log" || true
           echo "--- host log"; tail -n 60 "$OUT/host.log" || true

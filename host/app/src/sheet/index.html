@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Magic</title>
+    <style>
+      body { font: 14px -apple-system, system-ui, sans-serif; margin: 0; padding: 18px 20px; color: #222; background: #fafafa; }
+      h1 { font-size: 16px; margin: 0 0 4px; }
+      .hint { color: #666; font-size: 12px; margin: 0 0 12px; }
+      .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #ddd; }
+      .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      .lock { color: #666; font-size: 11px; }
+      button { font: inherit; padding: 3px 12px; }
+      button.on { font-weight: 600; outline: 2px solid #37c; }
+      footer { display: flex; justify-content: flex-end; padding-top: 12px; border-top: 1px solid #ddd; }
+      @media (prefers-color-scheme: dark) { body { color: #eee; background: #222; } .row, footer { border-color: #444; } .hint, .lock { color: #aaa; } }
+    </style>
+  </head>
+  <body>
+    <h1 id="title"></h1>
+    <p class="hint">Choose for each item. Items you leave unchosen stay undecided; closing this window decides nothing.</p>
+    <div id="rows"></div>
+    <footer><button id="done">Done</button></footer>
+    <script>
+      const base = location.pathname.replace(/\/$/, "");
+      const choices = {};
+      fetch(base + "/model")
+        .then((r) => r.json())
+        .then((model) => {
+          document.title = model.title;
+          document.getElementById("title").textContent = model.title;
+          const root = document.getElementById("rows");
+          for (const row of model.rows) {
+            const el = document.createElement("div");
+            el.className = "row";
+            el.dataset.key = row.key;
+            const text = document.createElement("div");
+            text.className = "text";
+            text.textContent = row.text;
+            if (row.sensitive) {
+              const lock = document.createElement("div");
+              lock.className = "lock";
+              lock.textContent = "Allowing asks for Touch ID or your password";
+              text.append(lock);
+            }
+            const buttons = ["allow", "deny"].map((choice) => {
+              const b = document.createElement("button");
+              b.textContent = choice === "allow" ? "Allow" : "Deny";
+              b.dataset.choice = choice;
+              b.onclick = () => {
+                choices[row.key] = choice;
+                for (const o of buttons) o.classList.toggle("on", o === b);
+              };
+              return b;
+            });
+            el.append(text, ...buttons);
+            root.append(el);
+          }
+        });
+      document.getElementById("done").onclick = (e) => {
+        e.target.disabled = true;
+        fetch(base + "/done", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ choices }),
+        });
+      };
+    </script>
+  </body>
+</html>
