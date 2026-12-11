@@ -59,37 +59,72 @@ export function setResolver(fn: (host: string) => Promise<Address[]>): () => voi
 
 // ── addresses ──
 
-const v4 = (ip: string): number[] => ip.split(".").map(Number);
-/** An IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) as its IPv4 address; other addresses lowercased. */
-function unmap(ip: string): string {
-  const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  return m?.[1] ?? ip.toLowerCase();
+/** An IPv6 address as 16 bytes (an embedded dotted IPv4 tail allowed), or undefined. */
+function v6Bytes(ip: string): number[] | undefined {
+  let a = ip.toLowerCase().split("%")[0] ?? "";
+  const dotted = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  if (dotted?.[1] && dotted[2]) {
+    if (isIP(dotted[2]) !== 4) return undefined;
+    const [w = 0, x = 0, y = 0, z = 0] = dotted[2].split(".").map(Number);
+    a = `${dotted[1]}${((w << 8) | x).toString(16)}:${((y << 8) | z).toString(16)}`;
+  }
+  const halves = a.split("::");
+  if (halves.length > 2) return undefined;
+  const words = (h: string | undefined) => (h ? h.split(":") : []);
+  const head = words(halves[0]);
+  const tail = words(halves[1]);
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || head.length + fill + tail.length !== 8) return undefined;
+  const all = [...head, ...Array<string>(fill).fill("0"), ...tail];
+  const out: number[] = [];
+  for (const w of all) {
+    if (!/^[0-9a-f]{1,4}$/.test(w)) return undefined;
+    const n = Number.parseInt(w, 16);
+    out.push(n >> 8, n & 0xff);
+  }
+  return out;
+}
+const zeros = (b: number[], from: number, to: number) => b.slice(from, to).every((x) => x === 0);
+
+/**
+ * An address as the IPv4 address it reaches when it is one in disguise (IPv4-mapped `::ffff:0:0/96` in
+ * dotted or hex form, IPv4-compatible `::/96`, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`), else its IPv6
+ * bytes.
+ */
+function classify(ip: string): { v4: number[] } | { v6: number[] } | undefined {
+  if (isIP(ip) === 4) return { v4: ip.split(".").map(Number) };
+  const b = v6Bytes(ip);
+  if (!b) return undefined;
+  const tail = { v4: b.slice(12) };
+  if (zeros(b, 0, 10) && b[10] === 0xff && b[11] === 0xff) return tail;
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zeros(b, 4, 12)) return tail;
+  if (zeros(b, 0, 12) && !zeros(b, 12, 15)) return tail;
+  if (b[0] === 0x20 && b[1] === 0x02) return { v4: b.slice(2, 6) };
+  return { v6: b };
 }
 function isLoopbackIp(ip: string): boolean {
-  const a = unmap(ip);
-  return isIP(a) === 4 ? v4(a)[0] === 127 : a === "::1";
+  const c = classify(ip);
+  if (!c) return false;
+  return "v4" in c ? c.v4[0] === 127 : zeros(c.v6, 0, 15) && c.v6[15] === 1;
 }
 /** 0.0.0.0/8, ::, link-local (169.254.0.0/16 with the metadata address, fe80::/10). */
 function isNeverIp(ip: string): boolean {
-  const a = unmap(ip);
-  if (isIP(a) === 4) {
-    const [x, y] = v4(a);
-    return x === 0 || (x === 169 && y === 254);
-  }
-  return a === "::" || /^fe[89ab]/.test(a);
+  const c = classify(ip);
+  if (!c) return true;
+  if ("v4" in c) return c.v4[0] === 0 || (c.v4[0] === 169 && c.v4[1] === 254);
+  return zeros(c.v6, 0, 16) || (c.v6[0] === 0xfe && ((c.v6[1] ?? 0) & 0xc0) === 0x80);
 }
 function isPrivateIp(ip: string): boolean {
-  const a = unmap(ip);
-  if (isIP(a) === 4) {
-    const [x = 0, y = 0] = v4(a);
-    return (
-      x === 10 ||
-      (x === 172 && y >= 16 && y <= 31) ||
-      (x === 192 && y === 168) ||
-      (x === 100 && y >= 64 && y <= 127)
-    );
-  }
-  return /^f[cd]/.test(a);
+  const c = classify(ip);
+  if (!c) return false;
+  if ("v6" in c) return ((c.v6[0] ?? 0) & 0xfe) === 0xfc;
+  const [x = 0, y = 0] = c.v4;
+  return (
+    x === 10 ||
+    (x === 172 && y >= 16 && y <= 31) ||
+    (x === 192 && y === 168) ||
+    (x === 100 && y >= 64 && y <= 127)
+  );
 }
 const bare = (hostname: string): string => hostname.replace(/^\[|\]$/g, "");
 const isLoopbackName = (host: string): boolean => host === "localhost" || isLoopbackIp(bare(host));
@@ -159,8 +194,11 @@ function findItem(url: URL, allowed: GrantItem[], host: string, port: number): G
   });
 }
 
-/** Resolves the host and refuses addresses no grant may reach. */
-async function addressCheck(host: string, port: number): Promise<void> {
+/**
+ * Resolves the host and refuses addresses no grant may reach. Gives the checked addresses (IPv4 first):
+ * the request connects to one of these, never to a fresh resolution of the name.
+ */
+async function addressCheck(host: string, port: number): Promise<string[]> {
   const lit = bare(host);
   let addrs: string[];
   if (isIP(lit)) addrs = [lit];
@@ -173,12 +211,15 @@ async function addressCheck(host: string, port: number): Promise<void> {
     if (addrs.length === 0) throw new DriverError("failed", `net: cannot resolve ${host}`);
   }
   const loopName = isLoopbackName(host);
+  // The app-port rule first, for every address, so its reason is the one reported.
+  for (const a of addrs) {
+    if (isLoopbackIp(a) && isAppPort(port)) {
+      throw new DriverError("refused", `net: ${host}:${port} is a Magic app port (${a})`);
+    }
+  }
   for (const a of addrs) {
     if (isNeverIp(a))
       throw new DriverError("refused", `net: ${host} resolves to ${a}, which is never reachable`);
-    if (isLoopbackIp(a) && isAppPort(port)) {
-      throw new DriverError("refused", `net: ${host}:${port} is a Magic app port`);
-    }
     if (!loopName && isLoopbackIp(a))
       throw new DriverError("refused", `net: ${host} resolves to loopback (${a})`);
     // A name (not an address the user named) that resolves into a private network is rebinding;
@@ -187,14 +228,54 @@ async function addressCheck(host: string, port: number): Promise<void> {
       throw new DriverError("refused", `net: ${host} resolves to a private address (${a})`);
     }
   }
+  return [...addrs.filter((a) => isIP(a) === 4), ...addrs.filter((a) => isIP(a) !== 4)];
 }
 
 /** Every check for one hop; throws `not-granted` when no allowed item covers it. */
-async function checkHop(url: URL, allowed: GrantItem[]): Promise<void> {
+async function checkHop(url: URL, allowed: GrantItem[]): Promise<string[]> {
   const { host, port } = staticCheck(url);
   if (!findItem(url, allowed, host, port))
     throw new DriverError("not-granted", `net: ${url.host} is not granted`);
-  await addressCheck(host, port);
+  return addressCheck(host, port);
+}
+
+// ── pinned connections ──
+
+type TlsOptions = { serverName?: string; ca?: string | string[] };
+let testTls: TlsOptions = {};
+/** Tests trust a self-signed certificate here (`{ ca }`); production never calls it. Returns a restore. */
+export function setTestTls(opts: TlsOptions): () => void {
+  const prev = testTls;
+  testTls = opts;
+  return () => {
+    testTls = prev;
+  };
+}
+/** Connection errors after which the next checked address is tried (nothing was sent). */
+const UNREACHABLE = new Set(["ECONNREFUSED", "ConnectionRefused", "ENETUNREACH", "EHOSTUNREACH"]);
+
+/**
+ * Fetches `url` from one of the checked `addrs`, never resolving the name again: the URL carries the
+ * address, `Host` the name, and for https the certificate is verified against the name (SNI included).
+ */
+async function pinnedFetch(url: URL, addrs: string[], init: RequestInit): Promise<Response> {
+  const named = !isIP(bare(url.hostname));
+  let last: unknown;
+  for (const addr of addrs) {
+    const target = new URL(url);
+    target.hostname = isIP(addr) === 6 ? `[${addr}]` : addr;
+    const headers = { ...(init.headers as Record<string, string>), host: url.host };
+    const tls =
+      url.protocol === "https:" ? { ...testTls, ...(named ? { serverName: url.hostname } : {}) } : {};
+    try {
+      return await fetch(target, { ...init, headers, tls } as RequestInit);
+    } catch (e) {
+      last = e;
+      const code = (e as { code?: string }).code;
+      if (!code || !UNREACHABLE.has(code)) throw e;
+    }
+  }
+  throw last;
 }
 
 // ── args ──
@@ -317,8 +398,8 @@ async function doFetch(args: Parsed, allowed: GrantItem[], signal: AbortSignal):
   let { url, method, body } = args;
   const headers = { ...args.headers };
   for (let hop = 0; ; hop++) {
-    await checkHop(url, allowed);
-    const res = await fetch(url, {
+    const addrs = await checkHop(url, allowed);
+    const res = await pinnedFetch(url, addrs, {
       method,
       headers: { ...headers, "user-agent": "Magic" },
       body: body as BodyInit | undefined,
@@ -346,7 +427,16 @@ async function doFetch(args: Parsed, allowed: GrantItem[], signal: AbortSignal):
         body = undefined;
         delete headers["content-type"];
       }
-      if (next.origin !== url.origin) delete headers.authorization;
+      if (next.origin !== url.origin) {
+        // Credentials and app headers stay with the origin they were meant for.
+        for (const name of Object.keys(headers)) {
+          const keep =
+            name === "accept" ||
+            name === "accept-language" ||
+            (name === "content-type" && body !== undefined);
+          if (!keep) delete headers[name];
+        }
+      }
       url = next;
       continue;
     }
@@ -420,9 +510,11 @@ export const driver: Driver = {
         if (!isRecord(args)) throw new DriverError("invalid", "net.open: expected { url }");
         return { url: parseUrl(args.url) };
       },
-      cover(args, allowed) {
+      async cover(args, allowed) {
         const { host, port } = staticCheck(args.url);
-        return findItem(args.url, allowed, host, port);
+        const item = findItem(args.url, allowed, host, port);
+        if (item) await addressCheck(host, port);
+        return item;
       },
       async run(args, ctx) {
         ctx.emit({ event: "open.url", name: ctx.app.name, url: args.url.href });
