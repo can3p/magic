@@ -7,28 +7,50 @@ import { dirname, join } from "node:path";
 import git from "isomorphic-git";
 import {
   type AppJson,
+  DATA_PREFIX,
   type FilePatch,
   type FileWrite,
+  type HistoryEntry,
   isAppName,
   isAppPath,
+  isDataPath,
   MAX_APP_BYTES,
+  MAX_DATA_FILE_BYTES,
   MAX_FILE_BYTES,
   REV,
   ToolError,
   type WriteError,
 } from "./contracts.ts";
+import { type ReadCandidate, checkDatasets as realCheckDatasets } from "./datasets.ts";
 import { isTranspiled, transpile } from "./transpile.ts";
 
 const AUTHOR = { name: "Magic", email: "magic@localhost" };
 export const shortRev = (oid: string): string => oid.slice(0, 7);
 
 export type WriteRequest = { files?: FileWrite[]; patches?: FilePatch[]; delete?: string[] };
-export type WriteOutcome = { ok: true; rev: string } | { ok: false; errors: WriteError[] };
+/** File content: text, bytes, or null for deleted. */
+export type Content = string | Uint8Array | null;
+/** A candidate written to the working tree, not yet committed: the files it changed. */
+export type Staged = { pending: Map<string, Content>; appJsonChanged: boolean };
+export type StageOutcome = { ok: true; staged: Staged } | { ok: false; errors: WriteError[] };
+export type DatasetCheck = (read: ReadCandidate, changedPaths: string[]) => Promise<WriteError[]>;
 
 const byteLength = (s: string) => Buffer.byteLength(s);
+const decoder = new TextDecoder("utf-8", { fatal: true });
+/** The bytes as UTF-8 text, or undefined if they are not valid UTF-8. */
+export function asText(bytes: Uint8Array): string | undefined {
+  try {
+    return decoder.decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
 
 export class AppStore {
-  constructor(readonly appsDir: string) {}
+  constructor(
+    readonly appsDir: string,
+    private checkDatasets: DatasetCheck = realCheckDatasets,
+  ) {}
 
   dir(name: string): string {
     return join(this.appsDir, name);
@@ -92,10 +114,17 @@ export class AppStore {
     return out.sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 
-  async read(name: string, path: string): Promise<string | undefined> {
+  /** The file's bytes, or undefined if there is no such file. */
+  async readBytes(name: string, path: string): Promise<Uint8Array | undefined> {
     if (!isAppPath(path)) return undefined;
     const f = Bun.file(join(this.dir(name), path));
-    return (await f.exists()) ? f.text() : undefined;
+    return (await f.exists()) ? new Uint8Array(await f.arrayBuffer()) : undefined;
+  }
+
+  /** The file as text, or undefined if there is no such file or it is not valid UTF-8. */
+  async read(name: string, path: string): Promise<string | undefined> {
+    const bytes = await this.readBytes(name, path);
+    return bytes && asText(bytes);
   }
 
   /** Check everything a set of final file contents must satisfy; returns the errors found. */
@@ -118,33 +147,54 @@ export class AppStore {
     return errors;
   }
 
-  /** Validate and apply a write as one commit. Nothing is touched when anything is wrong. */
-  async write(name: string, req: WriteRequest, message = "Update"): Promise<WriteOutcome> {
+  /**
+   * Static checks of a change to files: paths, patches (each `old` once), sizes, base64 only under
+   * `data/`, transpile, app.json and the datasets it touches. `current` reads the files the change starts
+   * from. Touches nothing.
+   */
+  private async plan(
+    req: WriteRequest,
+    existing: Map<string, number>,
+    current: (path: string) => Promise<Uint8Array | undefined>,
+    checkDatasets: DatasetCheck,
+  ): Promise<{ pending: Map<string, Content>; errors: WriteError[] }> {
     const errors: WriteError[] = [];
     const bad = (path: string, message: string) => errors.push({ path, kind: "path", message });
-    const existing = new Map((await this.list(name)).map((f) => [f.path, f.bytes]));
-    /** Pending content: a string, or null for deleted. */
-    const pending = new Map<string, string | null>();
+    const pending = new Map<string, Content>();
     const written = new Set<string>();
-    const contentOf = async (path: string): Promise<string | undefined> => {
-      if (pending.has(path)) return pending.get(path) ?? undefined;
-      return this.read(name, path);
-    };
-    const fileOk = (path: string, content?: string): boolean => {
+    const contentOf = async (path: string): Promise<string | Uint8Array | undefined> =>
+      pending.has(path) ? (pending.get(path) ?? undefined) : current(path);
+    const fileOk = (path: string, size?: number): boolean => {
       if (!isAppPath(path)) {
         bad(path, `invalid path "${path}"`);
         return false;
       }
-      if (content !== undefined && byteLength(content) > MAX_FILE_BYTES) {
-        bad(path, `${path} is larger than ${MAX_FILE_BYTES} bytes`);
+      const max = isDataPath(path) ? MAX_DATA_FILE_BYTES : MAX_FILE_BYTES;
+      if (size !== undefined && size > max) {
+        bad(path, `${path} is larger than ${max} bytes`);
         return false;
       }
       return true;
     };
 
     for (const f of req.files ?? []) {
-      if (!fileOk(f.path, f.content)) continue;
-      pending.set(f.path, f.content);
+      if (!fileOk(f.path)) continue;
+      if (f.encoding === "base64") {
+        if (!isDataPath(f.path)) {
+          bad(f.path, `base64 is only allowed under ${DATA_PREFIX}; ${f.path} is text`);
+          continue;
+        }
+        if (!/^[A-Za-z0-9+/]*={0,2}$/.test(f.content) || f.content.length % 4 !== 0) {
+          bad(f.path, `${f.path}: content is not valid base64`);
+          continue;
+        }
+        const bytes = new Uint8Array(Buffer.from(f.content, "base64"));
+        if (!fileOk(f.path, bytes.byteLength)) continue;
+        pending.set(f.path, bytes);
+      } else {
+        if (!fileOk(f.path, byteLength(f.content))) continue;
+        pending.set(f.path, f.content);
+      }
       written.add(f.path);
     }
     for (const p of req.patches ?? []) {
@@ -154,21 +204,30 @@ export class AppStore {
         errors.push({ path: p.path, kind: "patch", message: `cannot patch ${p.path}: no such file` });
         continue;
       }
-      const first = p.old === "" ? -1 : cur.indexOf(p.old);
-      const count = first < 0 ? 0 : cur.indexOf(p.old, first + 1) < 0 ? 1 : 2;
+      const text = typeof cur === "string" ? cur : asText(cur);
+      if (text === undefined) {
+        errors.push({ path: p.path, kind: "patch", message: `cannot patch ${p.path}: not a text file` });
+        continue;
+      }
+      const first = p.old === "" ? -1 : text.indexOf(p.old);
+      const count = first < 0 ? 0 : text.indexOf(p.old, first + 1) < 0 ? 1 : 2;
       if (count !== 1) {
         const why =
           p.old === "" ? "old is empty" : count === 0 ? "old not found" : "old occurs more than once";
         errors.push({ path: p.path, kind: "patch", message: `patch of ${p.path} refused: ${why}` });
         continue;
       }
-      const next = cur.slice(0, first) + p.new + cur.slice(first + p.old.length);
-      if (!fileOk(p.path, next)) continue;
+      const next = text.slice(0, first) + p.new + text.slice(first + p.old.length);
+      if (!fileOk(p.path, byteLength(next))) continue;
       pending.set(p.path, next);
       written.add(p.path);
     }
     for (const path of req.delete ?? []) {
       if (!fileOk(path)) continue;
+      if (path === "app.json") {
+        bad(path, "app.json cannot be deleted");
+        continue;
+      }
       if (!existing.has(path) && !written.has(path)) {
         bad(path, `cannot delete ${path}: no such file`);
         continue;
@@ -181,46 +240,117 @@ export class AppStore {
     const sizes = new Map(existing);
     for (const [path, c] of pending) {
       if (c === null) sizes.delete(path);
-      else sizes.set(path, byteLength(c));
+      else sizes.set(path, typeof c === "string" ? byteLength(c) : c.byteLength);
     }
     const total = [...sizes.values()].reduce((a, b) => a + b, 0);
     if (total > MAX_APP_BYTES)
       errors.push({ kind: "path", message: `the app would exceed ${MAX_APP_BYTES} bytes` });
 
-    errors.push(
-      ...this.check(new Map([...written].map((p) => [p, pending.get(p) as string] as [string, string]))),
+    const texts = new Map<string, string>();
+    for (const p of written) {
+      const c = pending.get(p);
+      if (typeof c === "string") texts.set(p, c);
+    }
+    errors.push(...this.check(texts));
+
+    const changed = [...pending.keys()];
+    if (changed.some(isDataPath)) {
+      const read: ReadCandidate = async (path) => {
+        const c = await contentOf(path);
+        return typeof c === "string" ? new TextEncoder().encode(c) : c;
+      };
+      errors.push(...(await checkDatasets(read, changed)));
+    }
+    return { pending, errors };
+  }
+
+  /**
+   * Static checks, then write the candidate into the working tree (not the index, not a commit).
+   * Nothing is touched when anything is wrong. Pair with {@link commit} or {@link restore}.
+   */
+  async stage(name: string, req: WriteRequest): Promise<StageOutcome> {
+    const existing = new Map((await this.list(name)).map((f) => [f.path, f.bytes]));
+    const { pending, errors } = await this.plan(
+      req,
+      existing,
+      (p) => this.readBytes(name, p),
+      this.checkDatasets,
     );
     if (errors.length > 0) return { ok: false, errors };
+    return { ok: true, staged: await this.apply(name, pending) };
+  }
 
-    const rev = await this.commitChanges(name, pending, message);
-    return { ok: true, rev };
+  /** Put `pending` into the working tree; on a disk error put the tree back and throw. */
+  private async apply(name: string, pending: Map<string, Content>): Promise<Staged> {
+    const dir = this.dir(name);
+    const oldJson = pending.has("app.json") ? await this.read(name, "app.json") : undefined;
+    const staged: Staged = {
+      pending,
+      appJsonChanged: false,
+    };
+    try {
+      for (const [path, content] of pending) {
+        const abs = join(dir, path);
+        if (content === null) {
+          await rm(abs, { force: true });
+          await this.pruneEmptyDirs(dir, dirname(abs));
+        } else {
+          await mkdir(dirname(abs), { recursive: true });
+          await Bun.write(abs, content);
+        }
+      }
+    } catch (e) {
+      await this.restore(name, staged).catch(() => {});
+      throw e;
+    }
+    const json = pending.get("app.json");
+    staged.appJsonChanged =
+      json !== undefined &&
+      (json === null ? undefined : typeof json === "string" ? json : asText(json)) !== oldJson;
+    return staged;
+  }
+
+  /** Put the working tree back to HEAD for the files the candidate touched, removing files it added. */
+  async restore(name: string, staged: Staged): Promise<void> {
+    const dir = this.dir(name);
+    const oid = await this.head(name);
+    for (const path of staged.pending.keys()) {
+      const abs = join(dir, path);
+      let blob: Uint8Array | undefined;
+      try {
+        blob = (await git.readBlob({ fs, dir, oid, filepath: path })).blob;
+      } catch {}
+      if (blob) {
+        await mkdir(dirname(abs), { recursive: true });
+        await Bun.write(abs, blob);
+      } else {
+        await rm(abs, { force: true });
+        await this.pruneEmptyDirs(dir, dirname(abs));
+      }
+    }
+  }
+
+  /** Commit a staged candidate: one commit, returns the short rev. */
+  async commit(name: string, staged: Staged, message: string): Promise<string> {
+    const dir = this.dir(name);
+    for (const [path, content] of staged.pending) {
+      if (content === null) await git.remove({ fs, dir, filepath: path });
+      else await git.add({ fs, dir, filepath: path });
+    }
+    const oid = await git.commit({ fs, dir, message, author: AUTHOR, committer: AUTHOR });
+    return shortRev(oid);
   }
 
   /** Create the app directory, repo, app.json and files as one commit. Throws ToolError if invalid. */
   async create(appJson: AppJson, files: FileWrite[], message: string): Promise<string> {
-    const pending = new Map<string, string | null>();
-    const errors: WriteError[] = [];
-    for (const f of files) {
-      if (!isAppPath(f.path))
-        errors.push({ path: f.path, kind: "path", message: `invalid path "${f.path}"` });
-      else if (f.path === "app.json")
-        errors.push({
-          path: f.path,
-          kind: "path",
-          message: "app.json is made by app_create from its arguments",
-        });
-      else if (byteLength(f.content) > MAX_FILE_BYTES)
-        errors.push({
-          path: f.path,
-          kind: "path",
-          message: `${f.path} is larger than ${MAX_FILE_BYTES} bytes`,
-        });
-      else pending.set(f.path, f.content);
-    }
-    const total = [...pending.values()].reduce((a, c) => a + byteLength(c ?? ""), 0);
-    if (total > MAX_APP_BYTES)
-      errors.push({ kind: "path", message: `the app would exceed ${MAX_APP_BYTES} bytes` });
-    errors.push(...this.check(new Map([...pending].map(([p, c]) => [p, c as string] as [string, string]))));
+    if (files.some((f) => f.path === "app.json"))
+      throw new ToolError("app.json is made by app_create from its arguments");
+    const { pending, errors } = await this.plan(
+      { files },
+      new Map(),
+      async () => undefined,
+      this.checkDatasets,
+    );
     if (errors.length > 0) {
       throw new ToolError(
         errors
@@ -233,34 +363,12 @@ export class AppStore {
     try {
       await mkdir(dir, { recursive: true });
       await git.init({ fs, dir, defaultBranch: "main" });
-      return await this.commitChanges(appJson.name, pending, message);
+      const staged = await this.apply(appJson.name, pending);
+      return await this.commit(appJson.name, staged, message);
     } catch (e) {
       await rm(dir, { recursive: true, force: true });
       throw e;
     }
-  }
-
-  /** Write/delete the pending files, stage them and commit. */
-  private async commitChanges(
-    name: string,
-    pending: Map<string, string | null>,
-    message: string,
-  ): Promise<string> {
-    const dir = this.dir(name);
-    for (const [path, content] of pending) {
-      const abs = join(dir, path);
-      if (content === null) {
-        await rm(abs, { force: true });
-        await this.pruneEmptyDirs(dir, dirname(abs));
-        await git.remove({ fs, dir, filepath: path });
-      } else {
-        await mkdir(dirname(abs), { recursive: true });
-        await Bun.write(abs, content);
-        await git.add({ fs, dir, filepath: path });
-      }
-    }
-    const oid = await git.commit({ fs, dir, message, author: AUTHOR, committer: AUTHOR });
-    return shortRev(oid);
   }
 
   private async pruneEmptyDirs(root: string, from: string): Promise<void> {
@@ -269,6 +377,16 @@ export class AppStore {
       await rm(d, { recursive: true });
       d = dirname(d);
     }
+  }
+
+  /** Commits, newest first. */
+  async history(name: string, limit = 20): Promise<HistoryEntry[]> {
+    const log = await git.log({ fs, dir: this.dir(name), depth: Math.max(1, limit) });
+    return log.map((e) => ({
+      rev: shortRev(e.oid),
+      message: e.commit.message.trim(),
+      ts: e.commit.committer.timestamp * 1000,
+    }));
   }
 
   /** Resolve a REV (sha prefix, HEAD, HEAD~n) to a full commit oid. */
@@ -292,33 +410,22 @@ export class AppStore {
     }
   }
 
-  /** A new commit whose tree is that of `rev`: files of `rev` restored, files it lacks deleted. */
-  async revert(name: string, rev: string): Promise<{ rev: string }> {
+  /**
+   * Stage the tree of `rev` (files of `rev` restored, files it lacks deleted), to be committed as a new
+   * commit like any change. Returns what to commit it as.
+   */
+  async stageRevert(name: string, rev: string): Promise<{ staged: Staged; message: string }> {
     const dir = this.dir(name);
     const target = await this.resolveRev(name, rev);
     const wanted = await git.listFiles({ fs, dir, ref: target });
-    const current = (await this.list(name)).map((f) => f.path);
+    const pending = new Map<string, Content>();
     for (const path of wanted) {
       const { blob } = await git.readBlob({ fs, dir, oid: target, filepath: path });
-      const abs = join(dir, path);
-      await mkdir(dirname(abs), { recursive: true });
-      await Bun.write(abs, blob);
-      await git.add({ fs, dir, filepath: path });
+      const now = await this.readBytes(name, path);
+      if (!now || !Buffer.from(now).equals(blob)) pending.set(path, blob);
     }
     const keep = new Set(wanted);
-    for (const path of current) {
-      if (keep.has(path)) continue;
-      await rm(join(dir, path), { force: true });
-      await this.pruneEmptyDirs(dir, dirname(join(dir, path)));
-      await git.remove({ fs, dir, filepath: path });
-    }
-    const oid = await git.commit({
-      fs,
-      dir,
-      message: `Revert to ${shortRev(target)}`,
-      author: AUTHOR,
-      committer: AUTHOR,
-    });
-    return { rev: shortRev(oid) };
+    for (const f of await this.list(name)) if (!keep.has(f.path)) pending.set(f.path, null);
+    return { staged: await this.apply(name, pending), message: `Revert to ${shortRev(target)}` };
   }
 }

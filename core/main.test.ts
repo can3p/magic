@@ -42,6 +42,17 @@ test("bun core/main.ts prints ready first, answers apps.list and exits 0 on shut
     expect(await next()).toEqual({ id: 1, result: [] });
     proc.stdin.write(`${JSON.stringify({ id: 2, method: "nope", params: {} })}\n`);
     expect(await next()).toMatchObject({ id: 2, error: { message: expect.any(String) } });
+    proc.stdin.write(
+      `${JSON.stringify({ id: 4, method: "confirm.answer", params: { id: 99, ok: true } })}\n`,
+    );
+    expect(await next()).toEqual({ id: 4, result: null });
+    for (const [id, method, params] of [
+      [5, "app.pin", { name: "nope", pins: { spotlight: false } }],
+      [6, "app.delete", { name: "nope" }],
+    ] as const) {
+      proc.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+      expect(await next()).toMatchObject({ id, error: { message: expect.stringContaining("no app named") } });
+    }
     proc.stdin.write(`${JSON.stringify({ id: 3, method: "shutdown", params: {} })}\n`);
     expect(await next()).toEqual({ id: 3, result: null });
     expect(await proc.exited).toBe(0);

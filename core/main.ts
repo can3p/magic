@@ -58,6 +58,14 @@ async function main(): Promise<void> {
       case "window.frame":
         await core.setFrame(req.params.name, req.params.frame);
         return null;
+      case "app.pin":
+        return core.pin(req.params.name, req.params.pins);
+      case "app.delete":
+        await core.deleteApp(req.params.name);
+        return null;
+      case "confirm.answer":
+        core.answerConfirm(req.params.id, req.params.ok);
+        return null;
       case "shutdown":
         return null;
       default:
