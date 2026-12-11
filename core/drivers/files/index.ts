@@ -10,7 +10,7 @@
 // - Between the last check of the parent directory and `rename` a swap is still possible; Node has no
 //   `renameat` on a held directory handle. The window is a few microseconds and needs a racing writer.
 import { randomBytes } from "node:crypto";
-import { type FSWatcher, watch as fsWatch, lstatSync, realpathSync } from "node:fs";
+import { type FSWatcher, watch as fsWatch, lstatSync, realpathSync, statSync } from "node:fs";
 import { lstat, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -50,6 +50,8 @@ const fold = (p: string): string => p.normalize("NFC").toLowerCase();
 export const testing = {
   /** APFS: call paths are compared with grant paths case-folded. Refusals are always case-folded. */
   caseInsensitive: process.platform === "darwin",
+  /** `dev:ino` of what `p` points to, undefined if it does not exist. Tests replace it to fake a firmlink. */
+  identity: undefined as undefined | ((p: string) => string | undefined),
   beforeRename: undefined as undefined | ((dir: string) => void),
 };
 
@@ -88,16 +90,56 @@ function shown(p: string, home = homedir()): string {
   return p === h ? "~" : within(p, h) ? `~${p.slice(h.length)}` : p;
 }
 
+function identity(p: string): string | undefined {
+  if (testing.identity) return testing.identity(p);
+  try {
+    const s = statSync(p);
+    return `${s.dev}:${s.ino}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether `p` is, by device and inode, `dir` or inside it (`inside`) or `dir` or inside `p` (`contains`),
+ * whatever strings name them. macOS has more than one name for a folder (/System/Volumes/Data/Users/me is
+ * ~), and realpath keeps them, so a string rule alone misses it.
+ */
+function sameFolder(p: string, dir: string, how: "inside" | "contains"): boolean {
+  const want = identity(dir);
+  if (want === undefined) return false;
+  if (how === "inside") {
+    for (let cur = p; ; cur = dirname(cur)) {
+      if (identity(cur) === want) return true;
+      if (dirname(cur) === cur) return false;
+    }
+  }
+  // `dir` below `p`: find `p` plus the tail of `dir`'s path, for every tail.
+  const parts = dir.split(sep).filter(Boolean);
+  for (let i = 0; i <= parts.length; i++) if (identity(join(p, ...parts.slice(i))) === want) return true;
+  return false;
+}
+
 /**
  * Throws `refused` for a path no grant may ever cover: `/`, home itself or anything containing it,
- * `~/Library`, and anything equal to, inside or containing Magic's apps, data and trash dirs. Checks both
+ * `~/Library`, and anything equal to, inside or containing Magic's apps, data, trash and Spotlight stub dir (~/Applications/Magic Apps; also when
+ * device and inode say so: see {@link sameFolder}). Checks both
  * the given and resolved dirs, always case-folded and NFC (on APFS `~/library` is `~/Library`).
  */
 function refuse(path: string, env: DriverEnv): void {
   const p = fold(path);
   const both = (d: string) => [fold(resolve(d)), fold(resolveExisting(resolve(d)))];
   const homes = both(env.home);
-  const magic = [env.paths.appsDir, env.paths.dataDir, env.paths.trashDir].flatMap(both);
+  const magicDirs = [
+    env.paths.appsDir,
+    env.paths.dataDir,
+    env.paths.trashDir,
+    join(env.home, "Applications", "Magic Apps"),
+  ];
+  const magic = magicDirs.flatMap(both);
+  const real = resolveExisting(resolve(path));
+  const ids = (dir: string, how: "inside" | "contains") =>
+    [path, real].some((q) => sameFolder(resolve(q), dir, how));
   const why =
     p === "/"
       ? "the whole disk"
@@ -107,7 +149,13 @@ function refuse(path: string, env: DriverEnv): void {
           ? "~/Library"
           : magic.some((d) => within(p, d) || within(d, p))
             ? "Magic's own files"
-            : undefined;
+            : ids(env.home, "contains")
+              ? "the home directory"
+              : ids(join(env.home, "Library"), "inside")
+                ? "~/Library"
+                : magicDirs.some((d) => ids(d, "inside") || ids(d, "contains"))
+                  ? "Magic's own files"
+                  : undefined;
   if (why) throw new DriverError("refused", `files: ${shown(path, env.home)} is never grantable (${why})`);
 }
 

@@ -22,6 +22,8 @@ type Parsed = {
   headers: Record<string, string>;
   body?: string | Uint8Array;
   as: "text" | "json" | "bytes";
+  /** Every URL contacted, in order; set by `run` so the audit summary names each host of a redirect chain. */
+  hops?: URL[];
 };
 type Address = { address: string; family: number };
 
@@ -394,11 +396,13 @@ function decode(bytes: Uint8Array, as: Parsed["as"], url: URL, status: number): 
   }
 }
 
-async function doFetch(args: Parsed, allowed: GrantItem[], signal: AbortSignal): Promise<FetchResult> {
+async function doFetch(args: Parsed, allowed: () => GrantItem[], signal: AbortSignal): Promise<FetchResult> {
   let { url, method, body } = args;
   const headers = { ...args.headers };
   for (let hop = 0; ; hop++) {
-    const addrs = await checkHop(url, allowed);
+    // The grants as they are now: a revoke while an earlier hop was in flight counts.
+    const addrs = await checkHop(url, allowed());
+    args.hops = [...(args.hops ?? []), url];
     const res = await pinnedFetch(url, addrs, {
       method,
       headers: { ...headers, "user-agent": "Magic" },
@@ -487,7 +491,7 @@ export const driver: Driver = {
         inFlight.set(ctx.app.id, n + 1);
         const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(NET_LIMITS.timeoutMs)]);
         try {
-          return (await doFetch(args, ctx.allowed, signal)) as Json;
+          return (await doFetch(args, () => ctx.allowed, signal)) as Json;
         } catch (e) {
           if (e instanceof DriverError) throw e;
           if (signal.aborted && !ctx.signal.aborted) {
@@ -500,7 +504,7 @@ export const driver: Driver = {
           else inFlight.delete(ctx.app.id);
         }
       },
-      summary: (args) => `${args.method} ${where(args.url)}`,
+      summary: (args) => `${args.method} ${(args.hops ?? [args.url]).map(where).join(" -> ")}`,
       bytes: (_args, result) =>
         typeof result === "object" && result !== null ? sizes.get(result) : undefined,
     }),

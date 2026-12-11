@@ -1,6 +1,6 @@
 // The `files` driver against a mkdtemp tree: what a grant covers, every way out of it that must fail,
 // never-grantable paths, limits, and watch debouncing and stopping.
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   linkSync,
   mkdirSync,
@@ -10,13 +10,14 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   truncateSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { FILES_LIMITS, type GrantItem, type Json, paths } from "../../contracts.ts";
 import { type CallContext, type DriverEnv, DriverError } from "../driver.ts";
 import { driver, testing } from "./index.ts";
@@ -139,6 +140,9 @@ describe("items", () => {
     ["inside the data dir", env.paths.grants],
     ["the trash", "~/.Trash"],
     ["inside the trash", "~/.Trash/old"],
+    ["the Spotlight stub folder", "~/Applications/Magic Apps"],
+    ["inside the Spotlight stub folder", "~/Applications/Magic Apps/Notes.app"],
+    ["a dir containing the Spotlight stub folder", "~/Applications"],
   ])("never grants %s", async (_why, path) => {
     expect(await code(() => grant(path))).toBe("refused");
   });
@@ -378,6 +382,56 @@ describe("follow-up hardening", () => {
   ])("never grants %s", async (_why, path) => {
     expect(await code(() => driver.items([{ path }], env2))).toBe("refused");
   });
+
+  // A firmlink-like alias (macOS /System/Volumes/Data): realpath keeps the string, only dev+inode tells.
+  describe("aliases of never-grantable folders", () => {
+    const alias = "/fake-data";
+    const unalias = (p: string) =>
+      p === alias ? "/" : p.startsWith(`${alias}/`) ? p.slice(alias.length) : p;
+    beforeEach(() => {
+      mkdirSync(env2.paths.dataDir, { recursive: true });
+      testing.identity = (p) => {
+        try {
+          const s = statSync(unalias(p));
+          return `${s.dev}:${s.ino}`;
+        } catch {
+          return undefined;
+        }
+      };
+    });
+    afterEach(() => {
+      testing.identity = undefined;
+    });
+    test.each([
+      ["the volume root", () => alias],
+      ["an ancestor of home", () => join(alias, dirname(me))],
+      ["home", () => join(alias, me)],
+      ["~/Library", () => join(alias, me, "Library")],
+      ["inside ~/Library", () => join(alias, me, "Library", "Keychains")],
+      ["the data dir", () => join(alias, env2.paths.dataDir)],
+      ["inside the data dir", () => join(alias, env2.paths.dataDir, "grants.db")],
+    ])("never grants %s through an alias", async (_why, path) => {
+      expect(await code(() => driver.items([{ path: path() }], env2))).toBe("refused");
+    });
+    test("still grants a normal folder through the alias", () => {
+      mkdirSync(join(me, "Documents"), { recursive: true });
+      expect(driver.items([{ path: join(alias, me, "Documents") }], env2)).toHaveLength(1);
+    });
+  });
+
+  test.skipIf(process.platform !== "darwin")(
+    "never grants /System/Volumes/Data or home through it",
+    async () => {
+      const h = homedir();
+      const e: DriverEnv = { home: h, paths: paths({ HOME: h }, "darwin") };
+      for (const path of [
+        "/System/Volumes/Data",
+        `/System/Volumes/Data${h}`,
+        `/System/Volumes/Data${e.paths.dataDir}`,
+      ])
+        expect(await code(() => driver.items([{ path }], e))).toBe("refused");
+    },
+  );
 
   test("an item on an ancestor of home covers nothing under it", async () => {
     const m = driver.methods.read;

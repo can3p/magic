@@ -62,6 +62,12 @@ beforeAll(() => {
             status: Number(q.get("status") ?? 302),
             headers: { location: q.get("to") ?? "/hello", "set-cookie": "r=1" },
           });
+        case "/slow-redirect":
+          return new Promise<Response>((r) =>
+            hold.push(() =>
+              r(new Response(null, { status: 302, headers: { location: q.get("to") ?? "/" } })),
+            ),
+          );
         case "/loop": {
           const n = Number(q.get("n"));
           if (n >= Number(q.get("max") ?? Number.POSITIVE_INFINITY)) return new Response(`done ${n}`);
@@ -103,6 +109,9 @@ afterAll(() => {
   appPort.stop(true);
 });
 
+async function until(f: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !f(); i++) await Bun.sleep(10);
+}
 const items = (hosts: string[]): GrantItem[] => driver.items(hosts, env);
 const granted = () => items([`127.0.0.1:${server.port}`]);
 
@@ -133,7 +142,7 @@ async function call(
   const a = m.parse(args);
   const item = await m.cover(a, allowed, env);
   if (!item) throw new DriverError("not-granted", "not covered");
-  return m.run(a, { ...c, item });
+  return m.run(a, Object.create(c, { item: { value: item } }));
 }
 /** Runs `fn` with name resolution answering `map[host]` (a list of addresses). */
 async function resolving<T>(map: Record<string, string[]>, fn: () => Promise<T>): Promise<T> {
@@ -288,6 +297,35 @@ describe("fetch", () => {
     const both = items([`127.0.0.1:${server.port}`, `127.0.0.1:${other.port}`]);
     const r = (await call("fetch", { url }, both)) as Res;
     expect(r).toMatchObject({ status: 200, body: "other", url: to });
+  });
+
+  test("a redirect hop is checked against the grants as they are now, not as the call started", async () => {
+    const to = `http://127.0.0.1:${other.port}/`;
+    const url = `${base}/slow-redirect?to=${encodeURIComponent(to)}`;
+    const start = items([`127.0.0.1:${server.port}`, `127.0.0.1:${other.port}`]);
+    let live = start;
+    const c = ctx(start, {});
+    Object.defineProperty(c, "allowed", { get: () => live });
+    const before = otherSeen.length;
+    const r = code(call("fetch", { url }, start, c));
+    await until(() => seen.some((s) => s.path === "/slow-redirect"));
+    live = start.slice(0, 1); // the user revokes the second host while the first is still answering
+    for (const f of hold.splice(0)) f();
+    expect(await r).toBe("not-granted");
+    expect(otherSeen.length).toBe(before);
+  });
+
+  test("the summary names every host a redirect contacted", async () => {
+    const to = `http://127.0.0.1:${other.port}/y?secret=1`;
+    const url = `${base}/redirect?to=${encodeURIComponent(to)}`;
+    const both = items([`127.0.0.1:${server.port}`, `127.0.0.1:${other.port}`]);
+    const m = driver.methods.fetch as NonNullable<(typeof driver.methods)[string]>;
+    const a = m.parse({ url });
+    expect(m.summary(a)).toBe(`GET http://127.0.0.1:${server.port}/redirect`);
+    await m.run(a, { ...ctx(both), item: both[0] as GrantItem });
+    expect(m.summary(a)).toBe(
+      `GET http://127.0.0.1:${server.port}/redirect -> http://127.0.0.1:${other.port}/y`,
+    );
   });
 
   test("a disguised loopback address in the URL is still an app port", async () => {

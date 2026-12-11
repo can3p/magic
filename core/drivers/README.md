@@ -50,7 +50,7 @@ Each is `method<Args>({ kind, stream?, parse, cover, run, summary, bytes? })`:
    broker answers `not-granted` and audits `denied`). Throw `DriverError("refused", …)` for calls no grant
    may cover (`net` to an app port). Return an element of `allowed` itself: the broker checks it is one.
 3. `run(args, ctx)`: do it. `ctx.item` is the covering item, `ctx.allowed` all allowed items of this driver
-   (for checks mid-call, such as a redirect hop), `ctx.signal` aborts on revoke or disconnect,
+   as they stand when read (for checks mid-call, such as a redirect hop), `ctx.signal` aborts on revoke or disconnect,
    `ctx.emit` sends a host event, `ctx.push` a stream event. Return JSON (`{ base64 }` for bytes). Throw
    `DriverError("failed" | "limit", …)` for expected failures; anything else is reported as `failed`.
 4. `kind`: `read` methods run in a shadow (the hidden copy where checks run); `write` methods (anything

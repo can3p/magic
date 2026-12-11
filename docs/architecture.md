@@ -149,7 +149,9 @@ A cancelled or failed Touch ID sends no decision: the item stays pending.
 
 What grants protect against: app code, and agents that reach Magic only through MCP (Claude Desktop).
 An agent with a shell runs as the user and could edit `grants.db` itself; release builds still take no
-host behaviour (CI hooks, helper paths) from the environment, so relaunching Magic changes nothing.
+host behaviour (CI hooks, helper paths, the host report) from the environment and spawn the core without
+`MAGIC_*`, `BUN_*` and `NODE_OPTIONS`, so relaunching Magic changes nothing. The host strips WebRTC from app
+windows at document start, since the CSP does not govern it.
 The shadow flag on a call is the page's word and only keeps honest apps' checks harmless: a shadow
 runs the same code with the same grants it will have once swapped in.
 
@@ -171,8 +173,8 @@ The audit log is in `grants.db`, kept `AUDIT_KEEP_DAYS`, read by the host (`audi
 
 | Driver | Items | Methods | Refused whatever the grants |
 |---|---|---|---|
-| `net` | `host[:port]`; https for remote hosts, http only for loopback and `.local` | `fetch`, `open` (default browser) | Magic's app ports and link-local or metadata addresses, checked on the resolved address and on every redirect hop (at most 5, each granted). No cookies. |
-| `files` | `<access>[+watch]:<path>`; a directory covers its subtree; write access includes read | `read`, `stat`, `list`, `watch` (stream), `write` (write access) | `/`, the home directory itself, `~/Library`, Magic's apps, data and trash dirs; anything whose `realpath` leaves the granted path, checked on every call |
+| `net` | `host[:port]`; https for remote hosts, http only for loopback and `.local` | `fetch`, `open` (default browser) | Magic's app ports and link-local or metadata addresses, checked on the resolved address, which the request is then pinned to, and on every redirect hop (at most 5, each granted as grants stand at that hop; the audit names every host contacted). No cookies; a cross-origin hop drops app headers. |
+| `files` | `<access>[+watch]:<path>`; a directory covers its subtree; write access includes read | `read`, `stat`, `list`, `watch` (stream), `write` (write access) | `/`, the home directory itself, `~/Library`, Magic's apps, data and trash dirs, the Spotlight stub dir (`~/Applications/Magic Apps`), and any dir containing one of these, compared by device and inode too (firmlink aliases); anything whose `realpath` leaves the granted path, checked on every call |
 | `notifications` | `notifications` | `notify` | over `NOTIFY_LIMITS` |
 
 A `files` request with `as` is a **linked source**: the SDK loads the file (CSV, JSON, SQLite, Parquet via

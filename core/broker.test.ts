@@ -7,7 +7,15 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import git from "isomorphic-git";
-import { appOrigin, type CoreEvent, type GrantItem, type Json, RUNTIME_WS_PATH, TOOLS } from "./contracts.ts";
+import {
+  appOrigin,
+  type CoreEvent,
+  type GrantItem,
+  type Json,
+  PORT_RANGE,
+  RUNTIME_WS_PATH,
+  TOOLS,
+} from "./contracts.ts";
 import { type Driver, DriverError, method } from "./drivers/driver.ts";
 import { driver as realNet, setResolver } from "./drivers/net/index.ts";
 import { GrantStore } from "./grants.ts";
@@ -838,6 +846,79 @@ describe("races and the audit", () => {
       expect(String(r.error)).not.toContain("hunter2");
     } finally {
       restore();
+    }
+  });
+
+  test("a redirect hop is checked against the grants now: A redirects to B, B revoked meanwhile, not-granted", async () => {
+    const free = (opts: Omit<Parameters<typeof Bun.serve>[0], "port" | "hostname">) => {
+      for (;;) {
+        const s = Bun.serve({ ...opts, hostname: "127.0.0.1", port: 0 } as Parameters<typeof Bun.serve>[0]);
+        if (s.port !== undefined && (s.port < PORT_RANGE.from || s.port > PORT_RANGE.to)) return s;
+        s.stop(true);
+      }
+    };
+    let release = () => {};
+    let reachedB = 0;
+    let started = false;
+    const b = free({
+      fetch: () => {
+        reachedB++;
+        return new Response("b");
+      },
+    });
+    const a = free({
+      fetch: () =>
+        new Promise<Response>((r) => {
+          started = true;
+          release = () =>
+            r(new Response(null, { status: 302, headers: { location: `http://127.0.0.1:${b.port}/y` } }));
+        }),
+    });
+    try {
+      const h = await setup({ ...DRIVERS, net: realNet });
+      const ia = `127.0.0.1:${a.port}`;
+      const ib = `127.0.0.1:${b.port}`;
+      await h.create("app", { net: [ia, ib] });
+      await h.allowAll("app");
+      const pg = await h.page("app");
+      const r = pg.call("net", "fetch", { url: `http://${ia}/x` });
+      await until(() => (started ? true : undefined));
+      await h.core.setGrant({ app: "app", driver: "net", item: ib, state: "denied" });
+      release();
+      expect(await r).toMatchObject({ ok: false, code: "not-granted" });
+      expect(reachedB).toBe(0);
+    } finally {
+      a.stop(true);
+      b.stop(true);
+    }
+  });
+
+  test("the audit summary names every host a followed redirect contacted", async () => {
+    const free = (opts: Omit<Parameters<typeof Bun.serve>[0], "port" | "hostname">) => {
+      for (;;) {
+        const s = Bun.serve({ ...opts, hostname: "127.0.0.1", port: 0 } as Parameters<typeof Bun.serve>[0]);
+        if (s.port !== undefined && (s.port < PORT_RANGE.from || s.port > PORT_RANGE.to)) return s;
+        s.stop(true);
+      }
+    };
+    const b = free({ fetch: () => new Response("b") });
+    const a = free({
+      fetch: () =>
+        new Response(null, { status: 302, headers: { location: `http://127.0.0.1:${b.port}/y?k=1` } }),
+    });
+    try {
+      const h = await setup({ ...DRIVERS, net: realNet });
+      await h.create("app", { net: [`127.0.0.1:${a.port}`, `127.0.0.1:${b.port}`] });
+      await h.allowAll("app");
+      const pg = await h.page("app");
+      expect(await pg.call("net", "fetch", { url: `http://127.0.0.1:${a.port}/x?s=1` })).toMatchObject({
+        ok: true,
+      });
+      const [e] = h.audit("app");
+      expect(e?.summary).toBe(`GET http://127.0.0.1:${a.port}/x -> http://127.0.0.1:${b.port}/y`);
+    } finally {
+      a.stop(true);
+      b.stop(true);
     }
   });
 

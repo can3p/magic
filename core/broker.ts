@@ -147,6 +147,7 @@ export class Broker {
 
     // The grant check: the driver names the covering item; only an allowed one counts.
     const status = this.deps.status(name);
+    const liveStatus = (n: string) => this.deps.status(n);
     let allowed = allowedOf(status, driverKey);
     let covering: GrantItem | undefined;
     try {
@@ -182,13 +183,24 @@ export class Broker {
       if (!answered) queued.push(data);
       else this.send(sock, { t: "cap.event", sub: live.sub, data });
     };
+    // The summary again once the call is over: a driver may have added what it contacted (redirects).
+    const finalSummary = () => {
+      try {
+        return method.summary(args);
+      } catch {
+        return summary;
+      }
+    };
     let value: Json;
     try {
       value = await method.run(args, {
         app: { name, id: appId },
         env: this.deps.env,
         item: covering,
-        allowed,
+        // Live: a hop of a long call is checked against the grants as they are when it is made.
+        get allowed() {
+          return allowedOf(liveStatus(name), driverKey);
+        },
         emit: (event) => this.deps.emit(event),
         signal: live.ctrl.signal,
         push,
@@ -196,7 +208,7 @@ export class Broker {
     } catch (e) {
       this.live.delete(live);
       live.ctrl.abort();
-      return failed(e, summary, "error", covering.item);
+      return failed(e, finalSummary(), "error", covering.item);
     }
     if (live.sub !== undefined && !this.live.has(live)) {
       // Revoked or disconnected before the first answer: the stream never starts.
@@ -207,7 +219,7 @@ export class Broker {
     try {
       bytes = method.bytes?.(args, value);
     } catch {}
-    audit("ok", summary, covering.item, bytes);
+    audit("ok", finalSummary(), covering.item, bytes);
     answered = true;
     if (live.sub === undefined) this.live.delete(live);
     this.send(sock, {
