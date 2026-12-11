@@ -2,10 +2,12 @@
 // tests call it with a happy-dom window and a fake WebSocket.
 
 import {
+  CapError,
   CHECKS_FILE,
   type CoreToRuntime,
   type ErrorSource,
   EVAL_MAX_CHARS,
+  type GrantStatus,
   type LogLevel,
   type PageError,
   RUNTIME_WS_PATH,
@@ -15,7 +17,7 @@ import {
   type StoredDoc,
   VERSION_PARAM,
 } from "../core/contracts.ts";
-import { unavailableCaps } from "./caps.ts";
+import { makeLiveCaps, makeShadowCaps, type ShadowCaps } from "./caps.ts";
 import { type CheckPage, runChecks } from "./checks.ts";
 import { makeForkData, makeLiveData } from "./data.ts";
 import { recordDrafts, restoreDrafts } from "./drafts.ts";
@@ -86,6 +88,8 @@ export type Connection = {
   onMessage: ((msg: CoreToRuntime) => void) | null;
   /** Called after each (re)connect, after hello went out. */
   onOpen: (() => void) | null;
+  /** Called when an open socket closes. */
+  onClose: (() => void) | null;
 };
 
 /**
@@ -108,6 +112,7 @@ export function connect(opts: {
   const conn: Connection = {
     onMessage: null,
     onOpen: null,
+    onClose: null,
     send(msg) {
       const data = JSON.stringify(msg);
       if (open && sock) {
@@ -147,6 +152,7 @@ export function connect(opts: {
       if (sock !== s) return;
       open = false;
       sock = null;
+      conn.onClose?.();
       retry();
     };
   };
@@ -247,7 +253,14 @@ export type ShadowPage = CheckPage & { importModule(url: string): Promise<unknow
  */
 export type ShadowHost = {
   /** Copies of the parent's `magic:state:` localStorage entries and user data. */
-  fork(): { state: Record<string, string>; data: { seq: number; docs: StoredDoc[] } };
+  fork(): {
+    state: Record<string, string>;
+    data: { seq: number; docs: StoredDoc[] };
+    /** The parent's grants as of the fork. */
+    grants: GrantStatus[];
+  };
+  /** Capability calls of the shadow of version `v`: the parent sends them flagged `shadow`. */
+  caps(v: string): ShadowCaps;
   error(v: string, e: PageError): void;
   ready(v: string, page: ShadowPage): void;
 };
@@ -295,6 +308,7 @@ export function install(env: Env): Connection {
     conn = {
       onMessage: null,
       onOpen: null,
+      onClose: null,
       send(msg) {
         if (msg.t === "error") {
           host?.error(rev ?? "", {
@@ -315,6 +329,7 @@ export function install(env: Env): Connection {
     });
   }
   const live = isShadow ? undefined : makeLiveData(conn.send);
+  const liveCaps = isShadow ? undefined : makeLiveCaps({ send: conn.send, setTimeout: env.setTimeout });
 
   let readySent = false;
   const page: ShadowPage = { win, doc: win.document, importModule };
@@ -326,8 +341,11 @@ export function install(env: Env): Connection {
   // After a core restart the new core has not seen ready, and the data feed must resume.
   conn.onOpen = () => {
     live?.sync();
+    liveCaps?.onOpen();
     if (readySent) sendReady();
   };
+
+  conn.onClose = () => liveCaps?.onClose();
 
   const reportError = (error: unknown, source: ErrorSource) => {
     const { message, stack } = describeError(error);
@@ -398,8 +416,7 @@ export function install(env: Env): Connection {
     data: isShadow
       ? makeForkData(fork?.data ?? { seq: 0, docs: [] })
       : (live as NonNullable<typeof live>).transport,
-    // Task I wires the real transport.
-    caps: unavailableCaps(),
+    caps: liveCaps ? liveCaps.transport : makeShadowCaps(host?.caps(rev ?? ""), fork?.grants ?? []),
     shadow: isShadow,
     onDispose: (fn) => void disposers.push(fn),
   };
@@ -496,7 +513,14 @@ export function install(env: Env): Connection {
   };
 
   // ───── try (parent side of a shadow) ─────
-  type Entry = { errors: PageError[]; page?: ShadowPage; ready: Promise<void>; markReady(): void };
+  type Entry = {
+    errors: PageError[];
+    page?: ShadowPage;
+    ready: Promise<void>;
+    markReady(): void;
+    /** The shadow's open streams, closed when it is removed. */
+    streams: Set<{ close(): void }>;
+  };
   const shadows = new Map<string, Entry>();
   if (!isShadow) {
     const parentHost: ShadowHost = {
@@ -510,7 +534,27 @@ export function install(env: Env): Connection {
         } catch {
           // no storage: the shadow starts empty
         }
-        return { state: stateCopy, data: magic.data.current() };
+        return { state: stateCopy, data: magic.data.current(), grants: magic.caps.status() };
+      },
+      caps(v) {
+        const via = (liveCaps as NonNullable<typeof liveCaps>).shadowTransport;
+        const entry = shadows.get(v);
+        const gone = () => Promise.reject(new CapError("failed", "the shadow is gone"));
+        return {
+          call: (d, m, a) => (shadows.get(v) ? via.call(d, m, a) : gone()),
+          subscribe(d, m, a, onEvent, onEnd) {
+            if (!entry || shadows.get(v) !== entry) return { ready: gone(), close() {} };
+            const s = via.subscribe(d, m, a, onEvent, onEnd);
+            entry.streams.add(s);
+            return {
+              ready: s.ready,
+              close() {
+                entry.streams.delete(s);
+                s.close();
+              },
+            };
+          },
+        };
       },
       error: (v, e) => void shadows.get(v)?.errors.push(e),
       ready(v, p) {
@@ -531,6 +575,7 @@ export function install(env: Env): Connection {
         markReady = r;
       }),
       markReady: () => markReady(),
+      streams: new Set(),
     };
     shadows.set(v, entry);
     const doc = win.document;
@@ -573,6 +618,8 @@ export function install(env: Env): Connection {
     } finally {
       frame.remove();
       shadows.delete(v);
+      for (const s of [...entry.streams]) s.close();
+      entry.streams.clear();
     }
     const errors = entry.errors;
     conn.send({
@@ -587,7 +634,7 @@ export function install(env: Env): Connection {
 
   if (!isShadow) {
     conn.onMessage = (msg) => {
-      if (live?.onMessage(msg)) return;
+      if (live?.onMessage(msg) || liveCaps?.onMessage(msg)) return;
       switch (msg.t) {
         case "try":
           void tryCandidate(msg.id, msg.v, msg.checks);
