@@ -42,6 +42,7 @@ const SCHEMAS: Record<ToolName, z.ZodType> = {
     description: str.optional(),
     files: z.array(fileWrite).optional(),
     open: z.boolean().optional(),
+    data: z.array(str).optional(),
   }),
   app_read: z.object({ name: str, paths: z.array(str).optional() }),
   app_write: z.object({
@@ -58,6 +59,7 @@ const SCHEMAS: Record<ToolName, z.ZodType> = {
   app_history: z.object({ name: str, limit: z.number().int().optional() }),
   app_eval: z.object({ name: str, js: str }),
   app_delete: name,
+  grant_request: name,
 };
 
 function renderLoad(r: LoadResult): string {
@@ -107,6 +109,8 @@ const RENDER: { [K in ToolName]: (r: ToolResults[K]) => string } = {
     r.entries.map((e) => `${e.rev} ${new Date(e.ts).toISOString().slice(0, 16)} ${e.message}`).join("\n"),
   app_eval: (r) => (!r.open ? "not open" : r.ok ? (r.value ?? "undefined") : `error: ${r.error}`),
   app_delete: (r) => (r.deleted ? "deleted (moved to the Trash)" : "not deleted: the user declined"),
+  // Task B renders this properly.
+  grant_request: (r) => JSON.stringify(r),
 };
 
 type ToolReply = {

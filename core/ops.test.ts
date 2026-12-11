@@ -140,6 +140,7 @@ async function setup(env?: {
       ...p,
       registry: join(p.dataDir, "registry.json"),
       socket: join(p.dataDir, "core.sock"),
+      grants: join(p.dataDir, "grants.db"),
       token: join(p.dataDir, "core.token"),
       trashDir: join(p.dataDir, "..", "trash"),
     },

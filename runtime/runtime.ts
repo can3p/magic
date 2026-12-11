@@ -15,6 +15,7 @@ import {
   type StoredDoc,
   VERSION_PARAM,
 } from "../core/contracts.ts";
+import { unavailableCaps } from "./caps.ts";
 import { type CheckPage, runChecks } from "./checks.ts";
 import { makeForkData, makeLiveData } from "./data.ts";
 import { recordDrafts, restoreDrafts } from "./drafts.ts";
@@ -397,6 +398,8 @@ export function install(env: Env): Connection {
     data: isShadow
       ? makeForkData(fork?.data ?? { seq: 0, docs: [] })
       : (live as NonNullable<typeof live>).transport,
+    // Task I wires the real transport.
+    caps: unavailableCaps(),
     shadow: isShadow,
     onDispose: (fn) => void disposers.push(fn),
   };

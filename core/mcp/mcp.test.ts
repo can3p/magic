@@ -52,6 +52,7 @@ function fakeOps(): CoreOps & { calls: unknown[] } {
     app_history: unused,
     app_eval: unused,
     app_delete: unused,
+    grant_request: unused,
   };
 }
 
@@ -63,6 +64,7 @@ beforeEach(() => {
     registry: join(dir, "data/registry.json"),
     socket: join(dir, "data/core.sock"),
     token: join(dir, "data/core.token"),
+    grants: join(dir, "data/grants.db"),
     libDir: join(dir, "lib"),
     trashDir: join(dir, "trash"),
   };

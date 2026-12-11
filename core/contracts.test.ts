@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { indexHtml, isAppName, isAppPath, LIB_FILES, paths, REV, TOOLS } from "./contracts.ts";
+import {
+  cspFor,
+  grantKey,
+  indexHtml,
+  isAppName,
+  isAppPath,
+  LIB_FILES,
+  paths,
+  REV,
+  TOOLS,
+} from "./contracts.ts";
 
 describe("contracts", () => {
   test("app names", () => {
@@ -49,5 +59,16 @@ describe("contracts", () => {
   test("every tool requires name except app_list", () => {
     for (const [tool, t] of Object.entries(TOOLS))
       if (tool !== "app_list") expect((t.inputSchema.required as string[]).includes("name")).toBe(true);
+  });
+
+  test("the CSP lets the page reach only its own origin and WebSocket", () => {
+    const csp = cspFor(41007);
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("connect-src 'self' ws://127.0.0.1:41007;");
+    expect(csp).not.toMatch(/https?:|\*/);
+  });
+
+  test("grant keys join driver and item", () => {
+    expect(grantKey({ driver: "net", item: "api.example.com" })).toBe("net:api.example.com");
   });
 });

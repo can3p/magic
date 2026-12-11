@@ -313,9 +313,9 @@ describe("reference", () => {
     expect(names.filter((n) => !new RegExp(`\\b${n}\\b`).test(ref))).toEqual([]);
   });
 
-  test("REFERENCE.md stays under 8000 characters (sdk/README.md)", () => {
+  test("REFERENCE.md stays under 10500 characters (sdk/README.md)", () => {
     const ref = readFileSync(join(import.meta.dir, "REFERENCE.md"), "utf8");
-    expect(ref.length).toBeLessThan(8000);
+    expect(ref.length).toBeLessThan(10500);
   });
 });
 

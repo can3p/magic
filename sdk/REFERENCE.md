@@ -4,7 +4,7 @@ An app is a folder of TSX (Preact). Magic serves it, opens it in a window, and s
 
 ## App format
 
-- `app.json`: `{ "name", "title", "description"?, "entry"?, "window"? }`
+- `app.json`: `{ "name", "title", "description"?, "entry"?, "window"?, "capabilities"? }` (Capabilities, below)
   - `name`: lowercase letters, digits and dashes, at most 40, equal to the folder name.
   - `title`: the window and launcher title. `description`: one line for the launcher.
   - `entry`: default `main.tsx`, which calls `render`.
@@ -96,6 +96,51 @@ export default checks({
 
 `t.see(text)`, `t.click(name)`, `t.type(label, text)`, `t.snapshot()`, `t.wait(ms)`. Names are the
 accessible names in the snapshot. Each call waits up to 1 s for its target; a check has 2 s, and all checks 5 s.
+
+## Capabilities
+
+An app reaches nothing outside its window except what `app.json` asks for and the user allows.
+
+```json
+"capabilities": {
+  "net": ["api.example.com", "localhost:8080"],
+  "files": [{ "path": "~/work/results.parquet", "access": "read", "watch": true, "as": "results" }],
+  "notifications": true
+}
+```
+
+- Asking is not getting: the user decides in Magic. After a write that adds a request, call
+  `grant_request(name)`; a write's result lists what is still pending or denied.
+- Calls to anything not allowed reject with `CapError` (`e.code`: `not-granted`, `invalid`, `refused`,
+  `limit`, `failed`) and are logged to `app_logs`. Show the user what is missing; don't retry in a loop.
+- `capabilities()` lists each requested item with its `state` (`allowed`, `denied`, `pending`);
+  `granted(driver, item?)` is a boolean. Both re-render when the user decides.
+- In the hidden copy where checks run, writes (file writes, notifications, `net.open`) do nothing.
+- Plain `fetch`, remote `<img src>` and links to other sites are blocked: use `net`.
+
+### `net`
+
+`import { net } from "magic"`. Hosts as `host` or `host:port`; https for remote hosts, http only for
+`localhost` and `.local`.
+
+- `net.fetch(url, { method?, headers?, body?, as? })` → `{ status, url, headers, body }`; `as`: `"text"`
+  (default), `"json"` or `"bytes"` (`{ base64 }`).
+- `net.json(url)`, `net.html(url)` (a `Document`; its scripts never run), `net.image(url)` (a URL for
+  `<img src>`), `net.open(url)` (the default browser, granted hosts only).
+
+### `files`
+
+`import { files } from "magic"`. Paths are absolute or start with `~/`; a directory covers what is in it.
+`access`: `"read"` (default) or `"write"`; `watch: true` to follow changes.
+
+- `files.read(path, { as? })`, `files.stat(path)`, `files.list(dir)`, `files.watch(path, fn)` (returns a
+  stop function), `files.write(path, content)` (write access only).
+- A request with `as: "<table>"` links the file: it appears in `query()` as that table (CSV, JSON, SQLite
+  or Parquet) and queries re-run when the file changes.
+
+### `notifications`
+
+`import { notify } from "magic"`; `"notifications": true`. `notify({ title, body? })`: at most 5 a minute.
 
 ## Components
 

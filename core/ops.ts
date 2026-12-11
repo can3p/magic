@@ -612,6 +612,11 @@ export function createOps(deps: OpsDeps): Core {
         : { open: true, ok: false, error: String(m.error) };
     },
 
+    async grant_request() {
+      // Task B: the broker asks the host and waits.
+      throw new ToolError("grant_request is not implemented yet");
+    },
+
     async app_delete(input) {
       requireApp(input.name);
       const id = (registry.apps[input.name] as Registry["apps"][string]).id;

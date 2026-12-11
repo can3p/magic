@@ -7,7 +7,7 @@ runs generated code; it only transpiles it. Contracts are in `contracts.ts`; the
 | File | Holds |
 |---|---|
 | `main.ts` | Entry: host protocol on stdin/stdout, starts the ops and the bridge |
-| `ops.ts` | `createOps`: the eleven tools (`CoreOps`), registry, ports, the try, commit and swap flow, user-data routing, pins, deletion |
+| `ops.ts` | `createOps`: the twelve tools (`CoreOps`), registry, ports, the try, commit and swap flow, user-data routing, pins, deletion |
 | `store.ts` | Per-app git repo (isomorphic-git): stage, commit and restore of a change, revert, history |
 | `serve.ts` | One `Bun.serve` per app: index, files (`?v=` versioned), `/lib/`, runtime WebSocket |
 | `hub.ts` | Runtime connections, log ring buffer, snapshots, requests (`try`, `eval`) |
@@ -15,3 +15,5 @@ runs generated code; it only transpiles it. Contracts are in `contracts.ts`; the
 | `userdata.ts` | Per-app `user.db`: collection writes and the change feed (task C) |
 | `datasets.ts` | `dataset.json` and id validation (task C) |
 | `mcp/` | The MCP bridge (task D) |
+| `broker.ts`, `grants.ts` | The capability broker; grant decisions and the audit log in `grants.db` (task B) |
+| `drivers/` | One folder per capability driver, `driver.ts` (the `Driver` type), `index.ts` (the registry); the recipe is `drivers/README.md` |
