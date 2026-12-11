@@ -1,10 +1,13 @@
 // One Bun.serve per app, on 127.0.0.1 and the app's own port: the generated index.html, the app's files
 // (TS/TSX/JSX transpiled per request), /lib/ and the runtime WebSocket. Never imports or runs app code.
+// Every response carries cspFor(port); requests from another origin or site (another app's port is the
+// same site) are refused, so one app's page can't read another's files.
 import { realpath, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
   type AppJson,
   appOrigin,
+  cspFor,
   indexHtml,
   isAppPath,
   LIB_PREFIX,
@@ -120,6 +123,16 @@ function versionOf(url: URL): string | undefined {
   return v && /^[0-9A-Za-z]{1,40}$/.test(v) ? v : undefined;
 }
 
+/** Fetch metadata a page on another origin sends; "same-origin" and "none" (the host) pass. */
+const FOREIGN_SITES = new Set(["cross-site", "same-site"]);
+
+/** Is `req` from somewhere other than the app's own page (or the host, or a headerless client)? */
+function foreign(req: Request, port: number): boolean {
+  const origin = req.headers.get("origin");
+  if (origin !== null && origin !== appOrigin(port)) return true;
+  return FOREIGN_SITES.has(req.headers.get("sec-fetch-site") ?? "");
+}
+
 /** Start the app's server on `port`; throws if the port is taken. */
 export function startAppServer(opts: AppServerOptions, port: number): AppServer {
   const { name, appDir, libDir, hub, readAppJson } = opts;
@@ -127,22 +140,14 @@ export function startAppServer(opts: AppServerOptions, port: number): AppServer 
     hostname: "127.0.0.1",
     port,
     async fetch(req, srv) {
-      const url = new URL(req.url);
-      if (url.pathname === RUNTIME_WS_PATH) {
-        if (req.headers.get("origin") !== appOrigin(srv.port as number))
-          return new Response("forbidden origin", { status: 403 });
-        if (srv.upgrade(req, { data: { name } })) return undefined;
-        return new Response("expected a WebSocket", { status: 426 });
+      let res: Response | undefined;
+      try {
+        res = await route(req, srv);
+      } catch (e) {
+        res = new Response(`internal error: ${(e as Error).message}`, { status: 500, headers: HEADERS });
       }
-      if (req.method !== "GET" && req.method !== "HEAD")
-        return new Response("method not allowed", { status: 405 });
-      const v = versionOf(url);
-      if (url.pathname === "/")
-        return new Response(indexHtml(await readAppJson(), v), {
-          headers: { ...HEADERS, "Content-Type": "text/html; charset=utf-8" },
-        });
-      if (url.pathname.startsWith(LIB_PREFIX)) return serveLib(libDir, url.pathname.slice(LIB_PREFIX.length));
-      return serveApp(appDir, url.pathname.slice(1), v);
+      res?.headers.set("Content-Security-Policy", cspFor(srv.port as number));
+      return res;
     },
     websocket: {
       open: (ws) => hub.connect(name, ws),
@@ -150,5 +155,26 @@ export function startAppServer(opts: AppServerOptions, port: number): AppServer 
       close: (ws) => hub.disconnect(name, ws),
     },
   });
+  /** The response to `req`, without the CSP; undefined once upgraded to a WebSocket. */
+  async function route(req: Request, srv: Bun.Server<{ name: string }>): Promise<Response | undefined> {
+    const port = srv.port as number;
+    if (foreign(req, port)) return new Response("forbidden origin", { status: 403 });
+    const url = new URL(req.url);
+    if (url.pathname === RUNTIME_WS_PATH) {
+      if (req.headers.get("origin") !== appOrigin(port))
+        return new Response("forbidden origin", { status: 403 });
+      if (srv.upgrade(req, { data: { name } })) return undefined;
+      return new Response("expected a WebSocket", { status: 426 });
+    }
+    if (req.method !== "GET" && req.method !== "HEAD")
+      return new Response("method not allowed", { status: 405 });
+    const v = versionOf(url);
+    if (url.pathname === "/")
+      return new Response(indexHtml(await readAppJson(), v), {
+        headers: { ...HEADERS, "Content-Type": "text/html; charset=utf-8" },
+      });
+    if (url.pathname.startsWith(LIB_PREFIX)) return serveLib(libDir, url.pathname.slice(LIB_PREFIX.length));
+    return serveApp(appDir, url.pathname.slice(1), v);
+  }
   return { port: server.port as number, stop: () => void server.stop(true) };
 }
