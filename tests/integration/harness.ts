@@ -57,7 +57,14 @@ function chromiumBrowser(): Browser {
   return { name: "chromium", type: chromium, launchOptions: executablePath ? { executablePath } : {} };
 }
 
-export type Sandbox = { root: string; appsDir: string; dataDir: string; libDir: string; browsers: string };
+export type Sandbox = {
+  root: string;
+  appsDir: string;
+  dataDir: string;
+  libDir: string;
+  trashDir: string;
+  browsers: string;
+};
 
 export async function makeSandbox(): Promise<Sandbox> {
   const root = mkdtempSync(join(tmpdir(), "magic-it-"));
@@ -66,6 +73,7 @@ export async function makeSandbox(): Promise<Sandbox> {
     appsDir: join(root, "apps"),
     dataDir: join(root, "data"),
     libDir: join(root, "lib"),
+    trashDir: join(root, "trash"),
     browsers: join(root, "browsers"),
   };
   mkdirSync(s.browsers);
@@ -81,6 +89,7 @@ export const coreEnv = (s: Sandbox): Record<string, string> => ({
   MAGIC_APPS_DIR: s.appsDir,
   MAGIC_DATA_DIR: s.dataDir,
   MAGIC_LIB_DIR: s.libDir,
+  MAGIC_TRASH_DIR: s.trashDir,
 });
 
 /** Plays the host: opens a window (browser context + page) per `window.open`, closes it on `window.close`. */
@@ -112,7 +121,8 @@ export class TestHost {
 
   private async openWindow(app: AppSummary): Promise<void> {
     // Reserve the slot first so a second window.open for the same app is ignored.
-    const ctx = await this.browser.type.launchPersistentContext(join(this.browsersDir, app.name), {
+    // Keyed by the app's id, like the host's partition: an app recreated under the same name starts empty.
+    const ctx = await this.browser.type.launchPersistentContext(join(this.browsersDir, app.id), {
       ...this.browser.launchOptions,
       viewport: { width: app.window.width, height: app.window.height },
     });
@@ -146,8 +156,16 @@ export class TestHost {
   }
 }
 
+/** How the host answers a `confirm` event: the user says yes or no, or never answers (the core times out). */
+export type ConfirmMode = "yes" | "no" | "never";
+
 /** A running core process, with the host protocol on its stdin/stdout. */
 export class Core {
+  /** Per test: how `confirm` events are answered. */
+  confirmMode: ConfirmMode = "yes";
+  /** Every `confirm` the core asked, in order. */
+  readonly confirms: Extract<CoreEvent, { event: "confirm" }>[] = [];
+  private nextId = 1;
   private proc: ReturnType<typeof Bun.spawn>;
   readonly events: CoreEvent[] = [];
   private exited: Promise<number>;
@@ -179,10 +197,26 @@ export class Core {
         if ("event" in msg) {
           this.events.push(msg);
           this.host.handle(msg);
+          if (msg.event === "confirm") {
+            this.confirms.push(msg);
+            if (this.confirmMode !== "never") {
+              this.send("confirm.answer", { id: msg.id, ok: this.confirmMode === "yes" });
+            }
+          }
         }
       }
     }
   }
+
+  /** Send a host request; the response is not awaited. */
+  private send(method: string, params: object): void {
+    const stdin = this.proc.stdin as { write(s: string): void };
+    stdin.write(`${JSON.stringify({ id: ++this.nextId, method, params })}\n`);
+  }
+
+  /** The `app.deleted` events seen so far. */
+  deleted = (): Extract<CoreEvent, { event: "app.deleted" }>[] =>
+    this.events.filter((e): e is Extract<CoreEvent, { event: "app.deleted" }> => e.event === "app.deleted");
 
   ready = (): Promise<CoreEvent> =>
     waitFor("core ready", () => this.events.find((e) => e.event === "ready"), 20000);
