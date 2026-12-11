@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { type BrowserContext, type BrowserType, chromium, type Page, webkit } from "playwright";
-import type { AppSummary, CoreEvent } from "../core/contracts.ts";
+import type { AppSummary, CoreEvent, GrantItem, HostMethods } from "../core/contracts.ts";
 import type { McpConn } from "./types.ts";
 
 export const ROOT = join(import.meta.dir, "..");
@@ -140,6 +140,9 @@ export class EvalCore {
   private exited: Promise<number>;
   private events: CoreEvent[] = [];
   private nextId = 1;
+  private waiting = new Map<number, (r: { result?: unknown; error?: { message: string } }) => void>();
+  /** Every grant sheet the core showed; this host plays the user and allows each item. */
+  readonly sheets: { app: string; items: GrantItem[] }[] = [];
   readonly host: EvalHost;
 
   constructor(readonly sb: Sandbox) {
@@ -168,13 +171,45 @@ export class EvalCore {
         const line = buf.slice(0, i);
         buf = buf.slice(i + 1);
         if (!line.trim()) continue;
-        const msg = JSON.parse(line) as CoreEvent | { id: number };
-        if ("event" in msg) {
-          this.events.push(msg);
-          this.host.handle(msg);
+        const msg = JSON.parse(line) as
+          | CoreEvent
+          | { id: number; result?: unknown; error?: { message: string } };
+        if (!("event" in msg)) {
+          this.waiting.get(msg.id)?.(msg);
+          this.waiting.delete(msg.id);
+          continue;
+        }
+        this.events.push(msg);
+        this.host.handle(msg);
+        if (msg.event === "grant.request") {
+          this.sheets.push({ app: msg.app.name, items: msg.items });
+          // The user allows everything; sensitive items count as confirmed with Touch ID.
+          this.send("grant.answer", {
+            id: msg.id,
+            decisions: msg.items.map((i) => ({
+              driver: i.driver,
+              item: i.item,
+              allow: true,
+              touchId: i.sensitive,
+            })),
+          });
         }
       }
     }
+  }
+
+  /** A host request whose response is awaited (`grants.list`, `audit.list`). */
+  request<M extends keyof HostMethods>(
+    method: M,
+    params: HostMethods[M]["params"],
+  ): Promise<HostMethods[M]["result"]> {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, (r) =>
+        r.error ? reject(new Error(r.error.message)) : resolve(r.result as never),
+      );
+      (this.proc.stdin as { write(s: string): void }).write(`${JSON.stringify({ id, method, params })}\n`);
+    });
   }
 
   ready = (): Promise<CoreEvent> =>
