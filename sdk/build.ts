@@ -6,11 +6,24 @@ import { join } from "node:path";
 import { LIB_FILES } from "../core/contracts.ts";
 
 const HERE = import.meta.dir;
+const SQL_WASM = "sql-wasm-browser.wasm";
 export const DEFAULT_OUT = join(HERE, "dist");
 
 /** One facade per import: sdk/entries/<file name without .js>.ts, so the output name is the LIB_FILES name. */
 const importEntries = () =>
   Object.values(LIB_FILES.imports).map((file) => join(HERE, "entries", file.replace(/\.js$/, ".ts")));
+
+/** sql.js is UMD and names node's fs, path and crypto for its node mode; the page never takes those branches. */
+const emptyNodeModules: Bun.BunPlugin = {
+  name: "empty-node-modules",
+  setup(b) {
+    b.onResolve({ filter: /^(fs|path|crypto)$/ }, (args) => ({ path: args.path, namespace: "empty" }));
+    b.onLoad({ filter: /.*/, namespace: "empty" }, () => ({
+      contents: "module.exports = {};",
+      loader: "js",
+    }));
+  },
+};
 
 export async function build(outDir: string = DEFAULT_OUT): Promise<void> {
   mkdirSync(outDir, { recursive: true });
@@ -21,9 +34,13 @@ export async function build(outDir: string = DEFAULT_OUT): Promise<void> {
     target: "browser",
     format: "esm",
     splitting: true,
+    plugins: [emptyNodeModules],
     naming: { entry: "[name].[ext]", chunk: "chunk-[hash].[ext]" },
   });
   if (!imports.success) throw new AggregateError(imports.logs, "sdk build failed (imports)");
+
+  // sql.js is imported on demand by the SDK (a chunk); its wasm is fetched from next to that chunk.
+  copyFileSync(join(HERE, "..", "node_modules", "sql.js", "dist", SQL_WASM), join(outDir, SQL_WASM));
 
   const runtime = await Bun.build({
     entrypoints: [join(HERE, "..", "runtime", "index.ts")],
