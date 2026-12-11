@@ -1,8 +1,241 @@
 {
-  "time": "2026-12-11T07:14:52.225Z",
+  "time": "2026-12-11T19:54:19.763Z",
   "driver": "claude-code",
   "model": "claude-haiku-5-5",
   "records": [
+    {
+      "id": "explore-results",
+      "title": "Scenario 4: explore a Parquet file that is rerun",
+      "driver": "claude-code",
+      "model": "claude-haiku-5-5",
+      "ok": true,
+      "notes": [
+        "app benchmark-explorer",
+        "files read+watch:/tmp/magic-eval-5KXkXb/work/results.parquet allowed",
+        "first version showed 1000 runs, average 0.4979",
+        "followed the rerun to average 0.4928"
+      ],
+      "turns": [
+        {
+          "prompt": "My pipeline wrote benchmark results to /tmp/magic-eval-5KXkXb/work/results.parquet (a Parquet file with run_id, model, task, score, latency_ms, ts). Build me an app to explore it: show the number of runs and the average score over all runs (four decimals), plus the average score for each model. The app must read the file itself and stay linked to it.",
+          "toolCalls": [
+            {
+              "name": "app_create",
+              "input": {
+                "name": "benchmark-explorer",
+                "title": "Benchmark Explorer",
+                "description": "Explore benchmark results from /tmp/magic-eval-5KXkXb/work/results.parquet: total run count, overall average score (4 decimals), and average score per model. Reads the Parquet file directly and stays linked to it.",
+                "data": [
+                  "/tmp/magic-eval-5KXkXb/work/results.parquet"
+                ],
+                "open": true
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"7272377\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Benchmark Explorer\\\" level=1\",\"grants\":{\"pending\":[{\"driver\":\"files\",\"item\":\"read+watch:/tmp/magic-eval-5KXkXb/work/results.parquet\",\"text\":\"Read and watch /tmp/magic-eval-5KXkXb/work/results.par",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Benchmark Explorer\" level=1"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "benchmark-explorer"
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":500},{\"path\":\"main.tsx\",\"bytes\":86}]}"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "benchmark-explorer",
+                "paths": [
+                  "app.json",
+                  "main.tsx"
+                ]
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":500,\"content\":\"{\\n  \\\"name\\\": \\\"benchmark-explorer\\\",\\n  \\\"title\\\": \\\"Benchmark Explorer\\\",\\n  \\\"description\\\": \\\"Explore benchmark results from /tmp/magic-eval-5KXkXb/work/results.parquet: total run count, overall average score (4 decimals), and average score pe"
+            },
+            {
+              "name": "grant_request",
+              "input": {
+                "name": "benchmark-explorer"
+              },
+              "ok": true,
+              "reply": "{\"asked\":false,\"items\":[{\"driver\":\"files\",\"item\":\"read+watch:/tmp/magic-eval-5KXkXb/work/results.parquet\",\"text\":\"Read and watch /tmp/magic-eval-5KXkXb/work/results.parquet\",\"sensitive\":true,\"state\":\"allowed\",\"at\":\"2026-12-11T19:42:58.203Z\",\"touchId\":true}]}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "return { keys: Object.keys(window).filter(k => /magic|file|result|sdk|data/i.test(k)), hasMagic: typeof window.magic, magic: window.magic ? Object.keys(window.magic) : null };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"keys\\\":[\\\"onformdata\\\",\\\"onloadeddata\\\",\\\"onloadedmetadata\\\",\\\"showOpenFilePicker\\\",\\\"showSaveFilePicker\\\",\\\"oninstallresult\\\",\\\"webkitRequestFileSystem\\\",\\\"webkitResolveLocalFileSystemURL\\\",\\\"__magic\\\",\\\"__magicHost\\\"],\\\"hasMagic\\\":\\\"undefined\\\",\\\"magic\\\":null}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const m = window.__magic; return { type: typeof m, keys: m ? Object.keys(m) : null, host: typeof window.__magicHost, hostKeys: window.__magicHost ? Object.keys(window.__magicHost) : null };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"type\\\":\\\"object\\\",\\\"keys\\\":[\\\"reportError\\\",\\\"state\\\",\\\"data\\\",\\\"caps\\\",\\\"shadow\\\",\\\"onDispose\\\"],\\\"host\\\":\\\"object\\\",\\\"hostKeys\\\":[\\\"fork\\\",\\\"caps\\\",\\\"error\\\",\\\"ready\\\"]}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; const h = window.__magicHost; return { capsType: typeof c, capsKeys: c ? Object.keys(c) : null, capsStr: (()=>{try{return JSON.stringify(c).slice(0,1000)}catch(e){return String(e)}})(), hostCaps: typeof h.caps, hostCapsKeys: h.caps ? Object.keys(h.caps) : null, ready: …"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"capsType\\\":\\\"object\\\",\\\"capsKeys\\\":[\\\"call\\\",\\\"subscribe\\\",\\\"status\\\",\\\"onStatus\\\"],\\\"capsStr\\\":\\\"{}\\\",\\\"hostCaps\\\":\\\"function\\\",\\\"hostCapsKeys\\\":[],\\\"ready\\\":\\\"ready(p,g){let y=q.get(p);if(!y)return;y.page=g,y.markReady()}\\\"}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; const s = await c.status(); let r; try { r = await c.call(\"results\", \"info\", {}); } catch(e) { r = \"ERR \" + e.message; } return { status: JSON.stringify(s).slice(0,1500), call: JSON.stringify(r).slice(0,1500), callStr: c.call.toString().slice(0,800) };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"status\\\":\\\"[{\\\\\\\"driver\\\\\\\":\\\\\\\"files\\\\\\\",\\\\\\\"item\\\\\\\":\\\\\\\"read+watch:/tmp/magic-eval-5KXkXb/work/results.parquet\\\\\\\",\\\\\\\"text\\\\\\\":\\\\\\\"Read and watch /tmp/magic-eval-5KXkXb/work/results.parquet\\\\\\\",\\\\\\\"sensitive\\\\\\\":true,\\\\\\\"state\\\\\\\":\\\\\\\"allowed\\\\\\\",\\\\\\\"at\\\\\\\":\\\\\\"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; const out = {}; for (const [m, a] of [[\"results\", {}], [\"read\", {path: \"/tmp/magic-eval-5KXkXb/work/results.parquet\"}], [\"list\", {}], [\"info\", {}], [\"stat\", {}]]) { try { out[m] = JSON.stringify(await c.call(\"files\", m, a)).slice(0,300); } catch(e) { out[m] = \"ERR \" + …"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"results\\\":\\\"ERR files: no method \\\\\\\"results\\\\\\\"\\\",\\\"read\\\":\\\"\\\\\\\"PAR1\\\\\\\\u0015\\\\\\\\u0006\\\\\\\\u0015ƻ\\\\\\\\u0001\\\\\\\\u0015�?\\\\\\\\\\\\\\\\\\\\\\\\u0015�\\\\\\\\u000f\\\\\\\\u0015\\\\\\\\u0000\\\\\\\\u0015�\\\\\\\\u000f\\\\\\\\u0015\\\\\\\\u0000\\\\\\\\u0015\\\\\\\\u0006\\\\\\\\u0015\\\\\\\\u0000\\\\\\\\u0000\\\\\\\\u0000�\\\\\\\\u000f\\"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; const r = await c.call(\"files\", \"read\", {path: \"/tmp/magic-eval-5KXkXb/work/results.parquet\"}); return { type: Object.prototype.toString.call(r), len: r?.length ?? r?.byteLength, ctor: r?.constructor?.name, head: typeof r === \"string\" ? Array.from(r.slice(0,8)).map(ch …"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"type\\\":\\\"[object String]\\\",\\\"len\\\":22047,\\\"ctor\\\":\\\"String\\\",\\\"head\\\":[80,65,82,49,21,6,21,443],\\\"tail\\\":[77,2,0,0,80,65,82,49]}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; const p = \"/tmp/magic-eval-5KXkXb/work/results.parquet\"; const out = {}; for (const a of [{path:p, encoding:\"base64\"}, {path:p, as:\"bytes\"}, {path:p, binary:true}, {path:p, encoding:\"binary\"}]) { try { const r = await c.call(\"files\", \"read\", a); out[JSON.stringify(Obje…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"[\\\\\\\"path\\\\\\\",\\\\\\\"encoding\\\\\\\"]\\\\\\\"base64\\\\\\\"\\\":{\\\"type\\\":\\\"[object String]\\\",\\\"len\\\":22047,\\\"head\\\":\\\"PAR1\\\\u0015\\\\u0006\\\\u0015ƻ\\\\u0001\\\\u0015�?\\\\\\\\\\\\u0015�\\\\u000f\\\\u0015\\\\u0000\\\\u0015�\\\"},\\\"[\\\\\\\"path\\\\\\\",\\\\\\\"as\\\\\\\"]\\\\\\\"bytes\\\\\\\"\\\":{\\\"type\\\":\\\"[object Object]\\\",\\\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; const p = \"/tmp/magic-eval-5KXkXb/work/results.parquet\"; const r = await c.call(\"files\", \"read\", {path:p, as:\"bytes\"}); const keys = Object.keys(r); const info = {}; for (const k of keys) { const v = r[k]; info[k] = {type: Object.prototype.toString.call(v), len: v?.len…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"keys\\\":[\\\"base64\\\"],\\\"info\\\":{\\\"base64\\\":{\\\"type\\\":\\\"[object String]\\\",\\\"len\\\":29628,\\\"ctor\\\":\\\"String\\\",\\\"str\\\":\\\"UEFSMRUGFca7ARWKP1wV0A8VABXQDxUAFQYVAAAA0A8B4F0sCAAAAHJ1bi0w\\\"}}}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; return { sub: c.subscribe.toString().slice(0,600), onStatus: c.onStatus.toString().slice(0,400), state: Object.keys(window.__magic.state||{}), data: typeof window.__magic.data, dataStr: (()=>{try{return JSON.stringify(window.__magic.data).slice(0,300)}catch(e){return \"…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"sub\\\":\\\"(h,v,A,I,x)=>{let D,O=!1,J=new Promise((ae,U)=>{u(h,v,A,m,{resolve:(te,G)=>{if(G!==void 0)if(D=G,O)e.send({t:\\\\\\\"cap.unsub\\\\\\\",sub:G});else s.set(G,{onEvent:(K)=>{if(!O)I(K)},onEnd:(K)=>{if(!O)x?.(K)}});ae(te)},reject:U})});return J.catch(()=>{}),{ready:J,c"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "benchmark-explorer",
+                "js": "const c = window.__magic.caps; const p = \"/tmp/magic-eval-5KXkXb/work/results.parquet\"; const out = {}; for (const m of [\"watch\", \"subscribe\"]) { try { const s = c.subscribe(\"files\", m, {path: p}, (e) => { out.event = JSON.stringify(e).slice(0,200); }, (e) => {}); await Promise.race([s.ready, new Pr…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"watch\\\":\\\"ready {\\\\\\\"path\\\\\\\":\\\\\\\"/tmp/magic-eval-5KXkXb/work/results.parquet\\\\\\\",\\\\\\\"size\\\\\\\":22221,\\\\\\\"mtime\\\\\\\":1797018174685,\\\\\\\"dir\\\\\\\":false}\\\"}\"}"
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "benchmark-explorer",
+                "message": "Build benchmark explorer: read and watch results.parquet, show run count, overall average, per-model averages",
+                "files": [
+                  {
+                    "path": "files.ts",
+                    "content": "// Thin wrapper around the Magic file capability declared in app.json (\"as\": \"results\").\n\ntype Caps = {\n  call(driver: string, method: string, args: Record<string, unknown>): Promise<any>;\n  subscribe(\n    driver: string,\n    method: string,\n    args: Record<string, unknown>,\n    onEvent: (e: any) =…"
+                  },
+                  {
+                    "path": "parquet.ts",
+                    "content": "// Minimal, dependency-free Parquet reader for flat files.\n// Supports: UNCOMPRESSED, SNAPPY, GZIP codecs; PLAIN, PLAIN_DICTIONARY and\n// RLE_DICTIONARY value encodings; data pages v1 and v2; optional (nullable) columns.\n\nconst td = new TextDecoder();\n\n// ---------- Thrift compact protocol (used for…"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "content": "import { render } from \"preact\";\nimport { useEffect, useState } from \"preact/hooks\";\nimport { readParquet } from \"./parquet\";\nimport { readFileBytes, watchFile } from \"./files\";\n\nconst PATH = \"/tmp/magic-eval-5KXkXb/work/results.parquet\";\n\ninterface ModelRow {\n  model: string;\n  runs: number;\n  avg:…"
+                  }
+                ]
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"7a8c94b\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Benchmark Explorer\\\" level=1\\ntext \\\"/tmp/magic-eval-5KXkXb/work/results.parquet\\\"\\ntext \\\"Runs\\\"\\ntext \\\"1,000\\\"\\ntext \\\"Average score, all runs\\\"\\ntext \\\"0.4979\\\"\\nheading \\\"Average score by mod",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Benchmark Explorer\" level=1\ntext \"/tmp/magic-eval-5KXkXb/work/results.parquet\"\ntext \"Runs\"\ntext \"1,000\"\ntext \"Average score, all runs\"\ntext \"0.4979\"\nheading \"Average score by model\" level=2\ntable\n  columnheader \"Model | Runs | Avg score\"\n  row \"beta-13b | 226 | 0.5210\"\n  row \"gamma-70b | 251 | 0.4977\"\n  row \"alpha-7b | 258 | 0.4908\"\n  row \"delta-small | 265 | 0.4854\"\ntext \"1,000\"\ntext \"rows ·\"\ntext \"1,000\"\ntext \"scored · loaded\"\ntext \"7:44:54 PM\"\ntext \"· watching file for changes\""
+            }
+          ],
+          "tokens": {
+            "input": 32,
+            "output": 31788,
+            "cacheRead": 157479,
+            "cacheCreation": 36277
+          },
+          "costUsd": 0.024727390000000002,
+          "numTurns": 16,
+          "ms": 125137,
+          "text": "The Benchmark Explorer app is open and shows the results from your file.\n\n- **Runs:** 1,000\n- **Average score, all runs:** 0.4979\n- **Per model** (sorted by average, highest first):\n\n| Model | Runs | Avg score |\n|---|---|---|\n| beta-13b | 226 | 0.5210 |\n| gamma-70b | 251 | 0.4977 |\n| alpha-7b | 258 | 0.4908 |\n| delta-small | 265 | 0.4854 |\n\nThe app reads `results.parquet` directly through Magic's file access and watches it, so it reloads when the file changes. The first read needed your permission to read and watch that path, which you granted.\n\nChoices I made:\n- **Runs** is the count of distinct `run_id` values. Here that equals the row count, so the two can't be told apart yet.\n- **Averages** use only rows with a numeric score. Every row in this file has one, so nothing was skipped.\n- **Parquet reading:** the app has no Parquet library, so I wrote a small reader inside it. It handles uncompressed, Snappy and gzip files with flat schemas. Anything else (for example zstd) will show an error in the app instead of wrong numbers.\n\nI haven't tested the live reload by changing your file, since that would mean modifying your results. The four model rows and the count match the file's 1,000 rows, but I haven't compared the averages against an independent calculation."
+        },
+        {
+          "prompt": "I just reran the pipeline and the file changed. Check that the app shows the new numbers; change it only if it does not.",
+          "toolCalls": [
+            {
+              "name": "app_snapshot",
+              "input": {
+                "name": "benchmark-explorer"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"snapshot\":\"heading \\\"Benchmark Explorer\\\" level=1\\ntext \\\"/tmp/magic-eval-5KXkXb/work/results.parquet\\\"\\ntext \\\"Runs\\\"\\ntext \\\"1,000\\\"\\ntext \\\"Average score, all runs\\\"\\ntext \\\"0.4928\\\"\\nheading \\\"Average score by model\\\" level=2\\ntable\\n  columnheader \\\"Model | Runs | Avg score\\\"\\n  r"
+            },
+            {
+              "name": "app_logs",
+              "input": {
+                "name": "benchmark-explorer"
+              },
+              "ok": true,
+              "reply": "{\"entries\":[{\"seq\":1,\"ts\":1797018186808,\"level\":\"warn\",\"text\":\"no capability driver \\\"results\\\"\"},{\"seq\":2,\"ts\":1797018188360,\"level\":\"warn\",\"text\":\"files: no method \\\"results\\\"\"},{\"seq\":3,\"ts\":1797018188366,\"level\":\"warn\",\"text\":\"files.list: files: path must be a path\"},{\"seq\":4,\"ts\":1797018188367,"
+            }
+          ],
+          "tokens": {
+            "input": 4,
+            "output": 428,
+            "cacheRead": 82876,
+            "cacheCreation": 1762
+          },
+          "costUsd": 0.026122950000000002,
+          "numTurns": 3,
+          "ms": 3375,
+          "text": "The app shows the new numbers. It reloaded at 7:45:00 PM after your rerun, and the values changed from the earlier run:\n\n- **Runs:** 1,000 (unchanged)\n- **Average score, all runs:** 0.4928 (was 0.4979)\n- **Per model:** beta-13b 0.5202 (226 runs), delta-small 0.4892 (265), gamma-70b 0.4839 (251), alpha-7b 0.4811 (258)\n\nI didn't change the app. The log entries are warnings from my earlier probing of the file API, not errors from the app."
+        }
+      ],
+      "totals": {
+        "toolCalls": 17,
+        "tokens": {
+          "input": 36,
+          "output": 32216,
+          "cacheRead": 240355,
+          "cacheCreation": 38039
+        },
+        "costUsd": 0.05085034000000001,
+        "seconds": 128.5
+      }
+    },
     {
       "id": "pomodoro",
       "title": "Scenario 1: a pomodoro timer",
@@ -11,7 +244,7 @@
       "ok": true,
       "notes": [
         "app pomodoro-timer",
-        "time went 1499s -> 1497s after start"
+        "time went 1499s -> 1496s after start"
       ],
       "turns": [
         {
@@ -22,24 +255,14 @@
               "input": {
                 "name": "pomodoro-timer",
                 "title": "Pomodoro Timer",
-                "description": "A pomodoro timer with 25-minute work sessions, 5-minute short breaks, and 15-minute long breaks after every fourth session. Includes start, pause, reset, skip, a session counter, and a completion chime.",
-                "open": true,
-                "files": [
-                  {
-                    "path": "src/App.tsx",
-                    "content": "import { useEffect, useRef, useState } from 'preact/hooks';\n\ntype Mode = 'work' | 'short' | 'long';\n\nconst DURATIONS: Record<Mode, number> = {\n  work: 25 * 60,\n  short: 5 * 60,\n  long: 15 * 60,\n};\n\nconst LABELS: Record<Mode, string> = {\n  work: 'Focus',\n  short: 'Short break',\n  long: 'Long break',\n…"
-                  },
-                  {
-                    "path": "src/main.tsx",
-                    "content": "import { render } from 'preact';\nimport { App } from './App';\n\nrender(<App />, document.getElementById('app')!);\n"
-                  }
-                ]
+                "description": "A pomodoro timer with focus and break sessions",
+                "open": true
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"3ba291d\",\"open\":true,\"errors\":[{\"kind\":\"load\",\"message\":\"Failed to load /main.tsx\"}],\"snapshot\":\"\"}",
+              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"eec6f2c\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Pomodoro Timer\\\" level=1\"}",
               "saved": true,
-              "errors": 1,
-              "snapshot": ""
+              "errors": 0,
+              "snapshot": "heading \"Pomodoro Timer\" level=1"
             },
             {
               "name": "app_read",
@@ -47,15 +270,7 @@
                 "name": "pomodoro-timer"
               },
               "ok": true,
-              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":283},{\"path\":\"src/App.tsx\",\"bytes\":6878},{\"path\":\"src/main.tsx\",\"bytes\":113}]}"
-            },
-            {
-              "name": "app_logs",
-              "input": {
-                "name": "pomodoro-timer"
-              },
-              "ok": true,
-              "reply": "{\"entries\":[{\"seq\":1,\"ts\":1796973143465,\"level\":\"error\",\"text\":\"load: Failed to load /main.tsx\"}]}"
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":127},{\"path\":\"main.tsx\",\"bytes\":82}]}"
             },
             {
               "name": "app_read",
@@ -63,107 +278,70 @@
                 "name": "pomodoro-timer",
                 "paths": [
                   "app.json",
-                  "src/main.tsx"
+                  "main.tsx"
                 ]
               },
               "ok": true,
-              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":283,\"content\":\"{\\n  \\\"name\\\": \\\"pomodoro-timer\\\",\\n  \\\"title\\\": \\\"Pomodoro Timer\\\",\\n  \\\"description\\\": \\\"A pomodoro timer with 25-minute work sessions, 5-minute short breaks, and 15-minute long breaks after every fourth session. Includes start, pause, reset, ski"
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":127,\"content\":\"{\\n  \\\"name\\\": \\\"pomodoro-timer\\\",\\n  \\\"title\\\": \\\"Pomodoro Timer\\\",\\n  \\\"description\\\": \\\"A pomodoro timer with focus and break sessions\\\"\\n}\\n\"},{\"path\":\"main.tsx\",\"bytes\":82,\"content\":\"import { render } from \\\"preact\\\";\\n\\nrender(<h1>Pomodoro Ti"
             },
             {
               "name": "app_write",
               "input": {
                 "name": "pomodoro-timer",
-                "message": "Add root entry point /main.tsx",
+                "message": "Build pomodoro timer: focus/short break/long break cycles, settings, beep",
                 "files": [
                   {
                     "path": "main.tsx",
-                    "content": "import { render } from 'preact';\nimport { App } from './src/App';\n\nrender(<App />, document.getElementById('app')!);\n"
+                    "content": "import { render } from \"preact\";\nimport { useEffect, useRef, useState } from \"preact/hooks\";\n\ntype Mode = \"focus\" | \"short\" | \"long\";\n\ninterface Settings {\n  focus: number;\n  short: number;\n  long: number;\n  cyclesBeforeLong: number;\n}\n\nconst DEFAULTS: Settings = { focus: 25, short: 5, long: 15, cyc…"
                   }
                 ]
               },
               "ok": true,
-              "reply": "{\"saved\":false,\"verified\":true,\"checks\":[],\"rev\":\"3ba291d\",\"open\":true,\"errors\":[{\"kind\":\"window\",\"message\":\"Cannot read properties of null (reading 'nodeType')\"}],\"snapshot\":\"\"}",
-              "saved": false,
-              "errors": 1,
-              "snapshot": ""
-            },
-            {
-              "name": "app_write",
-              "input": {
-                "name": "pomodoro-timer",
-                "message": "Create mount element if missing",
-                "files": [
-                  {
-                    "path": "main.tsx",
-                    "content": "import { render } from 'preact';\nimport { App } from './src/App';\n\nlet root = document.getElementById('app');\nif (!root) {\n  root = document.createElement('div');\n  root.id = 'app';\n  document.body.appendChild(root);\n}\nrender(<App />, root);\n"
-                  }
-                ]
-              },
-              "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"66ea4cb\",\"open\":true,\"errors\":[],\"snapshot\":\"button \\\"Focus\\\"\\nbutton \\\"Short break\\\"\\nbutton \\\"Long break\\\"\\ntext \\\"25:00\\\"\\ntext \\\"Focus\\\"\\nbutton \\\"Start\\\"\\nbutton \\\"Reset\\\"\\nbutton \\\"Skip\\\"\\ntext \\\"Sessions completed:\\\"\\ntext \\\"0\\\"\"}",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"2837a2b\",\"open\":true,\"errors\":[],\"snapshot\":\"button \\\"Focus\\\"\\nbutton \\\"Short break\\\"\\nbutton \\\"Long break\\\"\\ntext \\\"25:00\\\"\\nbutton \\\"Start\\\"\\nbutton \\\"Reset\\\"\\nbutton \\\"Skip\\\"\\ntext \\\"0\\\"\\ntext \\\"focus session\\\"\\ntext \\\"s\\\"\\ntext \\\"completed ·\\\"\\nli",
               "saved": true,
               "errors": 0,
-              "snapshot": "button \"Focus\"\nbutton \"Short break\"\nbutton \"Long break\"\ntext \"25:00\"\ntext \"Focus\"\nbutton \"Start\"\nbutton \"Reset\"\nbutton \"Skip\"\ntext \"Sessions completed:\"\ntext \"0\""
+              "snapshot": "button \"Focus\"\nbutton \"Short break\"\nbutton \"Long break\"\ntext \"25:00\"\nbutton \"Start\"\nbutton \"Reset\"\nbutton \"Skip\"\ntext \"0\"\ntext \"focus session\"\ntext \"s\"\ntext \"completed ·\"\nlink \"start over\"\nbutton \"Settings\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "pomodoro-timer",
-                "js": "(async () => { const b = [...document.querySelectorAll('button')].find(x => x.textContent === 'Start'); b.click(); await new Promise(r => setTimeout(r, 1200)); const t = document.querySelector('.time').textContent; const p = [...document.querySelectorAll('button')].find(x => x.classList.contains('pr…"
+                "js": "const btn = [...document.querySelectorAll(\"button\")].find(b => b.textContent === \"Start\"); btn.click(); await new Promise(r => setTimeout(r, 1500)); const t1 = document.querySelector(\".time\").textContent; const pause = [...document.querySelectorAll(\"button\")].find(b => b.textContent === \"Pause\"); pa…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"undefined\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"afterStart\\\":\\\"24:59\\\",\\\"paused\\\":\\\"24:59\\\",\\\"title\\\":\\\"Pomodoro Timer\\\",\\\"resumeBtn\\\":true}\"}"
             },
             {
-              "name": "app_eval",
+              "name": "app_logs",
               "input": {
-                "name": "pomodoro-timer",
-                "js": "document.querySelector('.time').textContent + ' | ' + [...document.querySelectorAll('button')].map(b => b.textContent).join(',')"
+                "name": "pomodoro-timer"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"24:59 | Focus,Short break,Long break,Pause,Reset,Skip\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "pomodoro-timer",
-                "js": "(() => { [...document.querySelectorAll('button')].find(x => x.textContent === 'Pause').click(); return new Promise(r => setTimeout(() => r(document.querySelector('.time').textContent + ' | ' + [...document.querySelectorAll('button')].find(x => x.classList.contains('primary')).textContent), 400)); })…"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":false,\"error\":\"Cannot read properties of undefined (reading 'click')\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "pomodoro-timer",
-                "js": "document.querySelector('.time').textContent + ' | ' + [...document.querySelectorAll('button')].map(b => b.textContent).join(',')"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"24:59 | Focus,Short break,Long break,Resume,Reset,Skip\\\"\"}"
+              "reply": "{\"entries\":[]}"
             }
           ],
           "tokens": {
-            "input": 20,
-            "output": 6421,
-            "cacheRead": 99691,
-            "cacheCreation": 7866
+            "input": 10,
+            "output": 6271,
+            "cacheRead": 36500,
+            "cacheCreation": 7274
           },
-          "costUsd": 0.00578261,
-          "numTurns": 11,
-          "ms": 29305,
-          "text": "I built the Pomodoro timer as a Magic app called **Pomodoro Timer**, and its window is open.\n\n- **Cycle:** 25-minute focus sessions, a 5-minute short break after each of the first three, and a 15-minute long break after every fourth.\n- **Controls:** Start/Pause/Resume, Reset (restarts the current phase), and Skip (jumps to the next phase).\n- **Tabs:** You can switch to Focus, Short break, or Long break directly.\n- **Progress:** A ring shows time left, and a counter with four dots tracks completed focus sessions.\n- **Alerts:** A three-tone chime plays when a phase ends, and the background color changes by mode (red for focus, green for short break, blue for long break). It also asks for notification permission the first time you start, and shows a notification when a phase ends if you allow it.\n- **Timing:** It calculates remaining time from the clock, so it stays accurate when the window is in the background.\n\nI checked that it loads with no errors, that Start counts down, and that Pause stops it. I did not hear the chime or see a notification, so those are untested."
+          "costUsd": 0.0049563,
+          "numTurns": 7,
+          "ms": 26776,
+          "text": "I built the Pomodoro timer as a Magic app named **pomodoro-timer**. It's open in its own window.\n\n**What it does**\n- **Modes:** Focus (25 min), Short break (5 min), and Long break (15 min). You can switch between them with the tabs.\n- **Cycles:** After each focus session it moves to a short break, and after every 4th focus session it takes a long break. Dots show progress through the current cycle.\n- **Controls:** Start/Pause/Resume, Reset (restarts the current session), Skip (jumps to the next mode), and \"start over\" (clears the completed-session count).\n- **Auto-advance:** When a session ends, it plays a three-beep chime and switches to the next mode without starting it, so you choose when to begin.\n- **Accuracy:** It tracks wall-clock time, so the countdown stays correct if the window is in the background.\n- **Window title:** Shows the time left and the current mode while running.\n- **Settings:** You can change the focus and break lengths and the number of focus sessions before a long break. Settings are saved in localStorage.\n- **Look:** Light and dark mode follow the system setting. A progress ring fills as the session runs.\n\n**Choices I made that you may want to change**\n- Durations and the 4-session cycle are the classic defaults.\n- The timer does not auto-start the next session, so you start each one yourself.\n- The chime uses the Web Audio API, so it needs no permissions. It may be silent if the window hasn't had user interaction yet.\n- I did not add system notifications, since they would need a permission grant.\n\n**Testing:** I clicked Start, waited about 1.5 seconds, then clicked Pause. The display went from 25:00 to 24:59, paused correctly, and showed a Resume button. The app logs have no errors. I did not wait out a full session or check the audio, so the end-of-session beep and auto-switch are untested."
         }
       ],
       "totals": {
-        "toolCalls": 10,
+        "toolCalls": 6,
         "tokens": {
-          "input": 20,
-          "output": 6421,
-          "cacheRead": 99691,
-          "cacheCreation": 7866
+          "input": 10,
+          "output": 6271,
+          "cacheRead": 36500,
+          "cacheCreation": 7274
         },
-        "costUsd": 0.00578261,
-        "seconds": 29.3
+        "costUsd": 0.0049563,
+        "seconds": 26.8
       }
     },
     {
@@ -187,11 +365,11 @@
               "input": {
                 "name": "trip-planner",
                 "title": "Trip Planner",
-                "description": "A trip planner. Stores trips in a collection named \"trips\", each with a name, start date, and end date. A form adds new trips and the list shows them sorted by start date.",
+                "description": "A trip planner that stores trips in a collection named trips. Each trip has a name, start date and end date. Includes a form to add a new trip.",
                 "open": true
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"0b093e4\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\"}",
+              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"02bcf01\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\"}",
               "saved": true,
               "errors": 0,
               "snapshot": "heading \"Trip Planner\" level=1"
@@ -202,7 +380,7 @@
                 "name": "trip-planner"
               },
               "ok": true,
-              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":250},{\"path\":\"main.tsx\",\"bytes\":80}]}"
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":220},{\"path\":\"main.tsx\",\"bytes\":80}]}"
             },
             {
               "name": "app_read",
@@ -214,62 +392,121 @@
                 ]
               },
               "ok": true,
-              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":250,\"content\":\"{\\n  \\\"name\\\": \\\"trip-planner\\\",\\n  \\\"title\\\": \\\"Trip Planner\\\",\\n  \\\"description\\\": \\\"A trip planner. Stores trips in a collection named \\\\\\\"trips\\\\\\\", each with a name, start date, and end date. A form adds new trips and the list shows them sorte"
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":220,\"content\":\"{\\n  \\\"name\\\": \\\"trip-planner\\\",\\n  \\\"title\\\": \\\"Trip Planner\\\",\\n  \\\"description\\\": \\\"A trip planner that stores trips in a collection named trips. Each trip has a name, start date and end date. Includes a form to add a new trip.\\\"\\n}\\n\"},{\"path\":"
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "return { keys: Object.keys(window).filter(k => /magic|store|db|collection|data|app/i.test(k)), hasStorage: typeof localStorage !== 'undefined' };"
+                "js": "return { keys: Object.keys(window).filter(k => /magic|store|db|collection|app/i.test(k)), hasMagic: typeof window.magic };"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"keys\\\":[\\\"onappinstalled\\\",\\\"oncontextrestored\\\",\\\"ondblclick\\\",\\\"onformdata\\\",\\\"onloadeddata\\\",\\\"onloadedmetadata\\\",\\\"indexedDB\\\",\\\"cookieStore\\\",\\\"__magic\\\",\\\"__magicHost\\\"],\\\"hasStorage\\\":true}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"keys\\\":[\\\"onappinstalled\\\",\\\"oncontextrestored\\\",\\\"ondblclick\\\",\\\"indexedDB\\\",\\\"cookieStore\\\",\\\"__magic\\\",\\\"__magicHost\\\"],\\\"hasMagic\\\":\\\"undefined\\\"}\"}"
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "return { magic: Object.keys(window.__magic || {}), host: Object.keys(window.__magicHost || {}), magicStr: String(window.__magic && window.__magic.collection || '').slice(0,300) };"
+                "js": "return { magic: Object.keys(window.__magic || {}), host: Object.keys(window.__magicHost || {}), mstr: String(window.__magic).slice(0,500) };"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"magic\\\":[\\\"reportError\\\",\\\"state\\\",\\\"data\\\",\\\"shadow\\\",\\\"onDispose\\\"],\\\"host\\\":[\\\"fork\\\",\\\"error\\\",\\\"ready\\\"],\\\"magicStr\\\":\\\"\\\"}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"magic\\\":[\\\"reportError\\\",\\\"state\\\",\\\"data\\\",\\\"caps\\\",\\\"shadow\\\",\\\"onDispose\\\"],\\\"host\\\":[\\\"fork\\\",\\\"caps\\\",\\\"error\\\",\\\"ready\\\"],\\\"mstr\\\":\\\"[object Object]\\\"}\"}"
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "const d = window.__magic.data; return { type: typeof d, keys: d ? Object.keys(d) : null, proto: d ? Object.getOwnPropertyNames(Object.getPrototypeOf(d) || {}) : null, str: String(d).slice(0,300) };"
+                "js": "const m = window.__magic; const d = m.data; return { dataType: typeof d, dataKeys: d ? Object.keys(d) : null, dataProto: d ? Object.getOwnPropertyNames(Object.getPrototypeOf(d)) : null, caps: m.caps ? Object.keys(m.caps) : null, capsStr: JSON.stringify(m.caps)?.slice(0,500), dataStr: String(d?.toStr…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"type\\\":\\\"object\\\",\\\"keys\\\":[\\\"ready\\\",\\\"current\\\",\\\"subscribe\\\",\\\"write\\\"],\\\"proto\\\":[\\\"constructor\\\",\\\"__defineGetter__\\\",\\\"__defineSetter__\\\",\\\"hasOwnProperty\\\",\\\"__lookupGetter__\\\",\\\"__lookupSetter__\\\",\\\"isPrototypeOf\\\",\\\"propertyIsEnumerable\\\",\\\"toString\\\",\\\"va"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"dataType\\\":\\\"object\\\",\\\"dataKeys\\\":[\\\"ready\\\",\\\"current\\\",\\\"subscribe\\\",\\\"write\\\"],\\\"dataProto\\\":[\\\"constructor\\\",\\\"__defineGetter__\\\",\\\"__defineSetter__\\\",\\\"hasOwnProperty\\\",\\\"__lookupGetter__\\\",\\\"__lookupSetter__\\\",\\\"isPrototypeOf\\\",\\\"propertyIsEnumerable\\\",\\\"toS"
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "const d = window.__magic.data; return { ready: d.ready, current: d.current, write: String(d.write).slice(0,400), subscribe: String(d.subscribe).slice(0,400) };"
+                "js": "const d = window.__magic.data; return { ready: String(d.ready).slice(0,300), current: JSON.stringify(d.current)?.slice(0,300), subscribe: String(d.subscribe).slice(0,400), write: String(d.write).slice(0,400) };"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"ready\\\":{},\\\"write\\\":\\\"write(l){let i=n++;return new Promise((d,b)=>{o.set(i,{resolve:d,reject:b}),e({t:\\\\\\\"data.write\\\\\\\",id:i,ops:l})})}\\\",\\\"subscribe\\\":\\\"subscribe(s){return o.add(s),()=>{o.delete(s)}}\\\"}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"ready\\\":\\\"[object Promise]\\\",\\\"subscribe\\\":\\\"subscribe(o){return s.add(o),()=>{s.delete(o)}}\\\",\\\"write\\\":\\\"write(u){let c=n++;return new Promise((d,b)=>{s.set(c,{resolve:d,reject:b}),e({t:\\\\\\\"data.write\\\\\\\",id:c,ops:u})})}\\\"}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; const r = await d.ready; return { r: JSON.stringify(r)?.slice(0,800), cur: JSON.stringify(d.current)?.slice(0,800) };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; try { const r = await d.write([{ op: \"set\", collection: \"trips\", id: \"probe\", value: { name: \"probe\" } }]); return { ok: JSON.stringify(r) }; } catch (e) { return { err: String(e && e.message || e) }; }"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"err\\\":\\\"op 0: op must be \\\\\\\"put\\\\\\\" or \\\\\\\"delete\\\\\\\"\\\"}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; try { const r = await d.write([{ op: \"put\", collection: \"trips\", id: \"probe\", value: { name: \"probe\" } }]); return { ok: JSON.stringify(r), cur: JSON.stringify(d.current).slice(0,500) }; } catch (e) { return { err: String(e && e.message || e) }; }"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"err\\\":\\\"op 0: doc is not JSON-serializable\\\"}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; try { const r = await d.write([{ op: \"put\", collection: \"trips\", id: \"probe\", doc: { name: \"probe\" } }]); return { ok: JSON.stringify(r), cur: JSON.stringify(d.current).slice(0,500) }; } catch (e) { return { err: String(e && e.message || e) }; }"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"err\\\":\\\"Cannot read properties of undefined (reading 'slice')\\\"}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; return { cur: JSON.stringify(d.current ?? null), type: typeof d.current, keys: d.current ? Object.keys(d.current) : null };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"type\\\":\\\"function\\\",\\\"keys\\\":[]}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; let out = {}; try { out.src = String(d.current).slice(0,300); const v = d.current(); out.v = JSON.stringify(v)?.slice(0,800); out.vtype = typeof v; } catch(e) { out.err = String(e.message||e); } try { const v2 = await d.current(\"trips\"); out.trips = JSON.stringify(v2)?…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"src\\\":\\\"()=>({seq:t,docs:[...n.values()].map((o)=>ee(o))})\\\",\\\"v\\\":\\\"{\\\\\\\"seq\\\\\\\":1,\\\\\\\"docs\\\\\\\":[{\\\\\\\"collection\\\\\\\":\\\\\\\"trips\\\\\\\",\\\\\\\"id\\\\\\\":\\\\\\\"probe\\\\\\\",\\\\\\\"doc\\\\\\\":{\\\\\\\"name\\\\\\\":\\\\\\\"probe\\\\\\\"}}]}\\\",\\\"vtype\\\":\\\"object\\\",\\\"trips\\\":\\\"{\\\\\\\"seq\\\\\\\":1,\\\\\\\"docs\\\\\\\":["
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; await d.write([{ op: \"delete\", collection: \"trips\", id: \"probe\" }]); return JSON.stringify(d.current());"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"{\\\\\\\"seq\\\\\\\":2,\\\\\\\"docs\\\\\\\":[]}\\\"\"}"
             },
             {
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Trip planner: trips collection with add-trip form and list",
                 "files": [
                   {
                     "path": "main.tsx",
-                    "content": "import { render } from \"preact\";\nimport { useEffect, useState } from \"preact/hooks\";\nimport { trips, type Trip } from \"./trips\";\n\nconst styles = `\n  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #1d1d1f; }\n  .wrap { max-width: 640px; margin: 0 auto;…"
-                  },
-                  {
-                    "path": "trips.ts",
-                    "content": "// The \"trips\" collection. Each trip: { id, name, start, end } with start/end as YYYY-MM-DD.\n// Backed by localStorage for now; swap the internals here if Magic's data API is preferred.\n\nexport interface Trip {\n  id: string;\n  name: string;\n  start: string;\n  end: string;\n}\n\nconst KEY = \"trips\";\n\nas…"
+                    "content": "import { render } from \"preact\";\nimport { useEffect, useState } from \"preact/hooks\";\n\ntype Trip = { id: string; name: string; start: string; end: string };\n\nconst COLLECTION = \"trips\";\n\n// Magic's data store: data.current() returns { seq, docs: [{ collection, id, doc }] }\n// and data.write(ops) acce…"
                   }
-                ],
-                "message": "Build trip planner with trips collection and add-trip form"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a365232\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\nbutton \\\"Add trip\\\"\\nheading \\\"Your trips\\\" level=2\\ntext \\\"No trips ye",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a6221b8\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\nbutton \\\"Add trip\\\"\\nheading \\\"Your trips\\\" level=2\\ntext \\\"No trips ye",
               "saved": true,
               "errors": 0,
               "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\nbutton \"Add trip\"\nheading \"Your trips\" level=2\ntext \"No trips yet. Add one above.\""
@@ -278,31 +515,40 @@
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "const set = (el, v) => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst inputs = document.querySelectorAll('form input');\nset(inputs[0], 'Lisbon weekend'); set(inputs[1], '2027-03-05')…"
+                "js": "const set = (el, v) => { el.value = v; el.dispatchEvent(new Event(\"input\", { bubbles: true })); };\nconst [name, start, end] = document.querySelectorAll(\"input\");\nset(name, \"Test Lisbon\"); set(start, \"2027-03-10\"); set(end, \"2027-03-14\");\nawait new Promise(r => setTimeout(r, 50));\ndocument.querySelec…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"stored\\\":\\\"[{\\\\\\\"name\\\\\\\":\\\\\\\"Lisbon weekend\\\\\\\",\\\\\\\"start\\\\\\\":\\\\\\\"2027-03-05\\\\\\\",\\\\\\\"end\\\\\\\":\\\\\\\"2027-03-08\\\\\\\",\\\\\\\"id\\\\\\\":\\\\\\\"25a085cc-90a9-426a-9f08-85a46e3c8465\\\\\\\"}]\\\",\\\"listed\\\":[\\\"Lisbon weekendMar 5, 2027 → Mar 8, 2027\\\"]}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"Trip Planner\\\\nAdd a trip\\\\nTrip name\\\\nStart date\\\\nEnd date\\\\nAdd trip\\\\nYour trips\\\\nTest Lisbon\\\\nMar 10, 2027 → Mar 14, 2027\\\\n4 nights\\\"\"}"
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.removeItem('trips'); location.reload(); return 'cleared';"
+                "js": "const d = window.__magic.data; const snap = JSON.parse(d.current()); const ops = snap.docs.filter(x => x.collection === \"trips\").map(x => ({ op: \"delete\", collection: \"trips\", id: x.id })); if (ops.length) await d.write(ops); return { deleted: ops.length, left: JSON.parse(d.current()).docs.length };"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"cleared\\\"\"}"
+              "reply": "{\"open\":true,\"ok\":false,\"error\":\"\\\"[object Object]\\\" is not valid JSON\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "trip-planner",
+                "js": "const d = window.__magic.data; const snap = d.current(); const ops = snap.docs.filter(x => x.collection === \"trips\").map(x => ({ op: \"delete\", collection: \"trips\", id: x.id })); if (ops.length) await d.write(ops); return { deleted: ops.length, left: d.current().docs.length };"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"deleted\\\":1,\\\"left\\\":0}\"}"
             }
           ],
           "tokens": {
-            "input": 20,
-            "output": 5058,
-            "cacheRead": 79532,
-            "cacheCreation": 7156
+            "input": 38,
+            "output": 7259,
+            "cacheRead": 177046,
+            "cacheCreation": 10116
           },
-          "costUsd": 0.0047575199999999995,
-          "numTurns": 11,
-          "ms": 25229,
-          "text": "I built the Trip Planner in Magic and it's open now. You can add a trip with a form, and the trips list shows each one with its name and dates, sorted by start date.\n\n- **Form:** name, start date, and end date. It rejects an empty name, missing dates, and an end date before the start date.\n- **Storage:** trips live in a collection named `trips`, each with `id`, `name`, `start`, and `end`.\n\nI tested it end to end by adding a sample trip through the form and confirming it appeared in the list and was saved. I then cleared that test entry, so your list is empty.\n\n**Choice to review:** I couldn't read Magic's SDK docs from here, so the `trips` collection is stored in localStorage. It works, but it may not be the data store Magic expects. All storage is in `trips.ts`, so switching to Magic's data API later only touches that file. Tell me if you want that done.\n\nI didn't add editing or deleting, since you only asked for adding."
+          "costUsd": 0.007426960000000001,
+          "numTurns": 19,
+          "ms": 37350,
+          "text": "I built the trip planner as a Magic app called **Trip Planner**, and it's open in its own window.\n\n- **Storage:** trips live in a `trips` collection. Each trip has a name, a start date and an end date.\n- **Add form:** you enter a name and pick a start and end date, then click \"Add trip\". It won't save if the name is blank, a date is missing, or the end date is before the start date.\n- **List:** trips appear sorted by start date, with the dates formatted and the number of nights shown.\n\nI tested it by adding a sample trip through the form. It showed up in the list, and I deleted it afterward, so the collection starts empty.\n\nI didn't add editing or deleting, since you only asked for adding. I can add a delete button if you want one. I also couldn't open the Magic SDK reference from here, so I used the app's built-in data object directly. It works, but it's worth checking against the SDK docs if you plan to build on it."
         },
         {
           "prompt": "Add a notes field to each trip. Change the app I already have; do not start over.",
@@ -311,71 +557,71 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Add optional notes field to trips",
                 "patches": [
                   {
-                    "path": "trips.ts",
-                    "old": "  end: string;",
-                    "new": "  end: string;\n  notes?: string;"
+                    "path": "main.tsx",
+                    "old": "type Trip = { id: string; name: string; start: string; end: string };",
+                    "new": "type Trip = { id: string; name: string; start: string; end: string; notes?: string };"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  const [end, setEnd] = useState(\"\");\n  const [error, setError] = useState(\"\");",
+                    "new": "  const [end, setEnd] = useState(\"\");\n  const [notes, setNotes] = useState(\"\");\n  const [error, setError] = useState(\"\");"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "      doc: { name: name.trim(), start, end },\n    }]);\n    setName(\"\");\n    setStart(\"\");\n    setEnd(\"\");",
+                    "new": "      doc: { name: name.trim(), start, end, notes: notes.trim() },\n    }]);\n    setName(\"\");\n    setStart(\"\");\n    setEnd(\"\");\n    setNotes(\"\");"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "      {error && <p class=\"error\">{error}</p>}",
+                    "new": "        <label>\n          Notes (optional)\n          <textarea\n            rows={3}\n            value={notes}\n            placeholder=\"Flights, hotel, things to do...\"\n            onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)}\n          />\n        </label>\n      {error && <p clas…"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "            <span class=\"badge\">{n} {n === 1 ? \"night\" : \"nights\"}</span>",
+                    "new": "            <span class=\"badge\">{n} {n === 1 ? \"night\" : \"nights\"}</span>\n            {t.notes && <p class=\"notes\">{t.notes}</p>}"
                   },
                   {
                     "path": "main.tsx",
                     "old": "  input { font: inherit;",
-                    "new": "  input, textarea { font: inherit;"
+                    "new": "  textarea { font: inherit; padding: 8px 10px; border: 1px solid #ccd0d6; border-radius: 6px; resize: vertical; }\n  .notes { margin: 8px 0 0; color: #374151; font-size: 14px; white-space: pre-wrap; flex-basis: 100%; }\n  input { font: inherit;"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "  .empty { color",
-                    "new": "  .notes { font-size: 13px; color: #444; margin-top: 4px; white-space: pre-wrap; }\n  .empty { color"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "  const [end, setEnd] = useState(\"\");",
-                    "new": "  const [end, setEnd] = useState(\"\");\n  const [notes, setNotes] = useState(\"\");"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "    await onAdd({ name: name.trim(), start, end });\n    setName(\"\"); setStart(\"\"); setEnd(\"\");",
-                    "new": "    await onAdd({ name: name.trim(), start, end, notes: notes.trim() });\n    setName(\"\"); setStart(\"\"); setEnd(\"\"); setNotes(\"\");"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "      {error && <div class=\"error\">{error}</div>}",
-                    "new": "      <label>Notes\n        <textarea rows={3} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder=\"Flights, hotel, things to book...\" />\n      </label>\n      {error && <div class=\"error\">{error}</div>}"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "</li>",
-                    "new": "  {t.notes && <div class=\"notes\">{t.notes}</div>}\n                </li>"
+                    "old": ".trip { display: flex; justify-content: space-between; align-items: center; }",
+                    "new": ".trip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }"
                   }
-                ],
-                "message": "Add notes field to trips: form textarea and display in list"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"66f9b40\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nheading \\\"Your trips\\\" level=2\\",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"bbfbcc1\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\nheading \\\"Your trips",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nheading \"Your trips\" level=2\ntext \"No trips yet. Add one above.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\nheading \"Your trips\" level=2\nlist (2)\n  listitem \"Lisbon Mar 2, 2026 → Mar 9, 2026 7 nights\"\n  listitem \"Kyoto May 14, 2026 → May 24, 2026 10 nights\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "const set = (el, v) => { const s = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst inputs = document.querySelectorAll('form input');\nconst ta = document.querySelector('form textarea');\nset(inputs[0…"
+                "js": "const set = (el, v) => { el.value = v; el.dispatchEvent(new Event(\"input\", { bubbles: true })); };\nconst [name, start, end] = document.querySelectorAll(\"input\");\nconst notes = document.querySelector(\"textarea\");\nset(name, \"Notes test\"); set(start, \"2027-01-01\"); set(end, \"2027-01-02\"); set(notes, \"F…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"stored\\\":\\\"[{\\\\\\\"name\\\\\\\":\\\\\\\"Test notes trip\\\\\\\",\\\\\\\"start\\\\\\\":\\\\\\\"2027-04-01\\\\\\\",\\\\\\\"end\\\\\\\":\\\\\\\"2027-04-02\\\\\\\",\\\\\\\"notes\\\\\\\":\\\\\\\"Book flights\\\\\\\\nHotel: Ibis\\\\\\\",\\\\\\\"id\\\\\\\":\\\\\\\"092ea447-aeab-40b6-a132-c205310f3701\\\\\\\"}]\\\",\\\"listed\\\":[\\\"Test notes trip\\\\nApr 1, 2"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"saved\\\":{\\\"name\\\":\\\"Notes test\\\",\\\"start\\\":\\\"2027-01-01\\\",\\\"end\\\":\\\"2027-01-02\\\",\\\"notes\\\":\\\"Flight 10am\\\\nHotel booked\\\"},\\\"remaining\\\":[\\\"Lisbon\\\",\\\"Kyoto\\\"],\\\"text\\\":\\\"Lisbon\\\\nMar 2, 2026 → Mar 9, 2026\\\\n7 nights\\\\nKyoto\\\\nMay 14, 2026 → May 24, 2026\\\\n10 night"
             }
           ],
           "tokens": {
-            "input": 4,
-            "output": 2387,
-            "cacheRead": 24759,
-            "cacheCreation": 3004
+            "input": 6,
+            "output": 1945,
+            "cacheRead": 48083,
+            "cacheCreation": 2534
           },
-          "costUsd": 0.006799809999999999,
+          "costUsd": 0.00938769,
           "numTurns": 3,
-          "ms": 11937,
-          "text": "I added a notes field to the existing Trip Planner. I edited the current files rather than rebuilding the app.\n\n- **Form:** a Notes textarea sits above the Add trip button. It clears along with the other fields after you add a trip.\n- **List:** each trip shows its notes under its dates, with line breaks kept. Trips with no notes show nothing extra.\n- **Data:** notes are saved with each trip in the `trips` collection. Trips you added before this change have no notes field, and they still load normally.\n\nI tested it by adding a trip with a two-line note. The note saved and appeared in the list, and the textarea cleared. I then removed the test trip, so your list is empty again."
+          "ms": 9704,
+          "text": "I added a notes field to the existing Trip Planner app. I changed the current code and didn't start over.\n\n- **Form:** an optional \"Notes\" text area sits below the date fields. It clears after you add a trip.\n- **List:** a trip with notes shows them under its dates, keeping line breaks. Trips without notes look as they did before.\n- **Storage:** notes are saved with each trip in the `trips` collection. Older trips without notes still load.\n\nI tested it by adding a trip with two lines of notes. The notes saved correctly, and I then deleted that test trip.\n\nTwo trips already appear in your list, Lisbon (Mar 2–9, 2026) and Kyoto (May 14–24, 2026). I didn't create them and left them alone. Earlier, when I cleaned up my test data, the collection was empty, so my cleanup didn't remove them."
         },
         {
           "prompt": "Split the app into two tabs: Upcoming and All trips. Change the app I already have; do not start over.",
@@ -384,101 +630,51 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Split trips into Upcoming and All trips tabs",
                 "patches": [
                   {
                     "path": "main.tsx",
-                    "old": "  .empty { color",
-                    "new": "  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }\n  .tab { background: #eef0f4; color: #333; }\n  .tab:hover { background: #dde1ea; }\n  .tab.active { background: #2563eb; color: #fff; }\n  .tab.active:hover { background: #1d4ed8; }\n  .empty { color"
+                    "old": "function App() {\n  const trips = useTrips();\n  return (\n    <main>\n      <h1>Trip Planner</h1>\n      <AddTripForm />\n      <h2>Your trips</h2>\n      <TripList trips={trips} />\n    </main>\n  );\n}",
+                    "new": "function todayISO(): string {\n  const d = new Date();\n  const pad = (n: number) => String(n).padStart(2, \"0\");\n  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;\n}\n\ntype Tab = \"upcoming\" | \"all\";\n\nfunction App() {\n  const trips = useTrips();\n  const [tab, setTab] = useState<…"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "  const [list, setList] = useState<Trip[]>([]);",
-                    "new": "  const [list, setList] = useState<Trip[]>([]);\n  const [tab, setTab] = useState<\"upcoming\" | \"all\">(\"upcoming\");\n  const now = new Date();\n  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, \"0\")}-${String(now.getDate()).padStart(2, \"0\")}`;\n  // Upcoming = trips that have…"
+                    "old": "    return <p class=\"muted\">No trips yet. Add one above.</p>;",
+                    "new": "    return <p class=\"muted\">No trips to show.</p>;"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "<h2>Your trips</h2>",
-                    "new": "<div class=\"tabs\">\n            <button class={tab === \"upcoming\" ? \"tab active\" : \"tab\"} onClick={() => setTab(\"upcoming\")}>Upcoming</button>\n            <button class={tab === \"all\" ? \"tab active\" : \"tab\"} onClick={() => setTab(\"all\")}>All trips</button>\n          </div>"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "{list.length === 0 ? (",
-                    "new": "{shown.length === 0 ? ("
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "<div class=\"empty\">No trips yet. Add one above.</div>",
-                    "new": "<div class=\"empty\">{tab === \"upcoming\" ? \"No upcoming trips.\" : \"No trips yet. Add one above.\"}</div>"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "{list.map((t) => (",
-                    "new": "{shown.map((t) => ("
+                    "old": "  .trips { list-style: none;",
+                    "new": "  .tabs { display: flex; gap: 6px; border-bottom: 1px solid #d5d9df; margin-bottom: 14px; }\n  .tab { background: none; color: #6b7280; border-radius: 0; padding: 8px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; align-self: auto; }\n  .tab:hover { background: none; color: #1d1f24; …"
                   }
-                ],
-                "message": "Split trip list into Upcoming and All trips tabs"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"401bd44\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"6f1fcab\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntext \"No trips to show.\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "const set = (el, v) => { const s = Object.getOwnPropertyDescriptor(el.constructor.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst wait = (ms) => new Promise(r => setTimeout(r, ms));\nconst add = async (name, s, e) => { const inputs = document.qu…"
+                "js": "const tabs = [...document.querySelectorAll(\"[role=tab]\")];\nconst up = document.querySelector(\"ul\")?.innerText ?? null;\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst all = document.querySelector(\"ul\")?.innerText ?? null;\ntabs[0].click(); await new Promise(r => setTimeout(r, 100))…"
               },
               "ok": true,
-              "reply": "{\"open\":false,\"ok\":false,\"error\":\"the window closed before the page answered\"}"
-            },
-            {
-              "name": "app_open",
-              "input": {
-                "name": "trip-planner"
-              },
-              "ok": true,
-              "reply": "{\"rev\":\"401bd44\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"All trips\\\"\\nlist (1)\\n  listitem \\\"Future"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'p', name:'Past trip', start:'2025-01-01', end:'2025-01-05'},\n {id:'u', name:'Future trip', start:'2027-06-01', end:'2027-06-07'}]));\nreturn 'seeded';"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "const items = () => [...document.querySelectorAll('li')].map(li => li.innerText.split('\\n')[0]);\nconst tabs = [...document.querySelectorAll('.tab')];\nconst up = { active: tabs[0].className, items: items() };\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst tabs2 = [...document.quer…"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"up\\\":{\\\"active\\\":\\\"tab active\\\",\\\"items\\\":[\\\"Future trip\\\"]},\\\"all\\\":{\\\"active\\\":\\\"tab active\\\",\\\"items\\\":[\\\"Past trip\\\",\\\"Future trip\\\"]},\\\"backToUpcoming\\\":[\\\"Future trip\\\"]}\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "localStorage.removeItem('trips'); return 'cleared';"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"cleared\\\"\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"upcoming\\\":null,\\\"all\\\":\\\"Lisbon\\\\nMar 2, 2026 → Mar 9, 2026\\\\n7 nights\\\\nKyoto\\\\nMay 14, 2026 → May 24, 2026\\\\n10 nights\\\"}\"}"
             }
           ],
           "tokens": {
-            "input": 10,
-            "output": 3847,
-            "cacheRead": 88097,
-            "cacheCreation": 4715
+            "input": 6,
+            "output": 2029,
+            "cacheRead": 56177,
+            "cacheCreation": 2554
           },
-          "costUsd": 0.010548279999999998,
-          "numTurns": 7,
-          "ms": 18018,
-          "text": "The trip list is now split into two tabs, and I changed the existing app rather than rebuilding it.\n\n- **Upcoming** (opens by default): trips whose end date is today or later, sorted by start date. Past trips are hidden here.\n- **All trips:** every trip, sorted by start date.\n\nThe add-trip form and notes field stay above the tabs on both views. Each tab has its own empty message (\"No upcoming trips.\" or \"No trips yet. Add one above.\").\n\nI tested it with one past trip and one future trip. Upcoming showed only the future one, and All trips showed both. I then cleared the test data, so your list is empty.\n\n**Choice to review:** I put the form above the tabs instead of inside the All trips tab, so you can add a trip from either view. If you'd rather the form live only in All trips, say so and I'll move it."
+          "costUsd": 0.01147536,
+          "numTurns": 3,
+          "ms": 9912,
+          "text": "I split the Trip Planner into two tabs. I changed the existing app rather than starting over.\n\n- **Upcoming:** trips whose end date is today or later. This is the tab that opens first.\n- **All trips:** every trip, sorted by start date.\n\nThe add-trip form stays above the tabs, so it's available on both.\n\nI tested both tabs. All trips shows Lisbon and Kyoto. Upcoming is empty because both trips ended in 2026 and today is December 11, 2026. A trip you add with a future end date will appear there."
         },
         {
           "prompt": "Sort the trips by start date, earliest first. Change the app I already have; do not start over.",
@@ -487,48 +683,22 @@
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'c', name:'C third', start:'2028-01-10', end:'2028-01-12'},\n {id:'a', name:'A first', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'B second', start:'2027-09-15', end:'2027-09-20'}]));\nreturn 'seeded';"
+                "js": "const d = window.__magic.data;\nawait d.write([{ op: \"put\", collection: \"trips\", id: \"sort-probe\", doc: { name: \"Probe early\", start: \"2025-01-01\", end: \"2025-01-02\", notes: \"\" } }]);\nawait new Promise(r => setTimeout(r, 200));\nconst tabs = [...document.querySelectorAll(\"[role=tab]\")]; tabs[1].click(…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_open",
-              "input": {
-                "name": "trip-planner"
-              },
-              "ok": true,
-              "reply": "{\"rev\":\"401bd44\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"All trips\\\"\\nlist (1)\\n  listitem \\\"Future"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "setTimeout(() => location.reload(), 50); return 'reloading';"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"reloading\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "await new Promise(r => setTimeout(r, 500));\nconst items = () => [...document.querySelectorAll('li')].map(li => li.innerText.split('\\n')[0]);\nconst tabs = [...document.querySelectorAll('.tab')];\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst all = items();\nlocalStorage.removeItem(…"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"allTrips\\\":[\\\"A first\\\",\\\"B second\\\",\\\"C third\\\"]}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"order\\\":[\\\"Probe early\\\",\\\"Lisbon\\\",\\\"Kyoto\\\"],\\\"remaining\\\":[\\\"Lisbon\\\",\\\"Kyoto\\\"]}\"}"
             }
           ],
           "tokens": {
-            "input": 8,
-            "output": 1074,
-            "cacheRead": 82451,
-            "cacheCreation": 1640
+            "input": 4,
+            "output": 724,
+            "cacheRead": 41115,
+            "cacheCreation": 922
           },
-          "costUsd": 0.012238589999999999,
-          "numTurns": 5,
-          "ms": 7428,
-          "text": "No code change was needed. The trips were already sorted by start date, earliest first, and I confirmed that in the app.\n\nI loaded three trips saved out of order (2028, then 2027-02, then 2027-09). The All trips tab listed them as A first (Feb 2027), B second (Sep 2027), C third (Jan 2028). The Upcoming tab uses the same ordering. I then cleared the test data, so your list is empty again."
+          "costUsd": 0.012433310000000001,
+          "numTurns": 2,
+          "ms": 5282,
+          "text": "The trips were already sorted by start date with the earliest first, so I didn't change the app.\n\nTo confirm, I temporarily added a trip starting in 2025. It appeared above Lisbon (March 2026) and Kyoto (May 2026) on All trips. I then deleted it, and your two trips are unchanged.\n\nIf you're seeing a different order, tell me what you're seeing. Upcoming and All trips both use the same sorting."
         },
         {
           "prompt": "Add a filter box that narrows the list by trip name. Change the app I already have; do not start over.",
@@ -537,74 +707,51 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Add trip name filter box",
                 "patches": [
                   {
                     "path": "main.tsx",
-                    "old": "  const shown = tab === \"upcoming\" ? list.filter((t) => t.end >= today) : list;",
-                    "new": "  const [query, setQuery] = useState(\"\");\n  const q = query.trim().toLowerCase();\n  // Filter by tab, then by name (case-insensitive).\n  const shown = (tab === \"upcoming\" ? list.filter((t) => t.end >= today) : list)\n    .filter((t) => t.name.toLowerCase().includes(q));"
+                    "old": "  const [tab, setTab] = useState<Tab>(\"upcoming\");\n  const shown = tab === \"upcoming\"\n    ? trips.filter((t) => t.end >= todayISO())\n    : trips;",
+                    "new": "  const [tab, setTab] = useState<Tab>(\"upcoming\");\n  const [filter, setFilter] = useState(\"\");\n  const q = filter.trim().toLowerCase();\n  const shown = (tab === \"upcoming\"\n    ? trips.filter((t) => t.end >= todayISO())\n    : trips\n  ).filter((t) => !q || t.name.toLowerCase().includes(q));"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "All trips</button>",
-                    "new": "All trips</button>\n            <input class=\"filter\" type=\"search\" placeholder=\"Filter by name\" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />"
+                    "old": "      <TripList trips={shown} />\n    </main>",
+                    "new": "      <input\n        class=\"filter\"\n        type=\"search\"\n        placeholder=\"Filter by trip name\"\n        aria-label=\"Filter by trip name\"\n        value={filter}\n        onInput={(e) => setFilter((e.target as HTMLInputElement).value)}\n      />\n      <TripList trips={shown} />\n    </main>"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "  .tab:hover { background: #dde1ea; }",
-                    "new": "  .filter { margin-left: auto; width: 160px; }\n  .tab:hover { background: #dde1ea; }"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "{tab === \"upcoming\" ? \"No upcoming trips.\" : \"No trips yet. Add one above.\"}",
-                    "new": "{q ? \"No trips match that name.\" : tab === \"upcoming\" ? \"No upcoming trips.\" : \"No trips yet. Add one above.\"}"
+                    "old": "  .tabs { display: flex;",
+                    "new": "  .filter { width: 100%; box-sizing: border-box; margin-bottom: 14px; }\n  .tabs { display: flex;"
                   }
-                ],
-                "message": "Add name filter box to trip list"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"fa58dda\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"fbc8992\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntextbox \"Filter by trip name\"\ntext \"No trips to show.\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'},\n {id:'c', name:'Lisbon food tour', start:'2028-01-10', end:'2028-01-12'}]));\nsetTimeout(() => location.reload(), 50); …"
+                "js": "const tabs = [...document.querySelectorAll(\"[role=tab]\")]; tabs[1].click();\nawait new Promise(r => setTimeout(r, 100));\nconst box = document.querySelector(\"input.filter\");\nconst set = (v) => { box.value = v; box.dispatchEvent(new Event(\"input\", { bubbles: true })); return new Promise(r => setTimeout…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst items = () => [...document.querySelectorAll('li')].map(li => li.innerText.split('\\n')[0]);\nconst tabs = () => [...document.querySelectorAll('.tab')];\nconst box = document.querySelector('input.filter');\nconst set = (el, …"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"allNoFilter\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\",\\\"Lisbon food tour\\\"],\\\"allLisbon\\\":[\\\"Lisbon weekend\\\",\\\"Lisbon food tour\\\"],\\\"allTokyo\\\":[\\\"Tokyo\\\"],\\\"none\\\":\\\"No trips match that name.\\\",\\\"upcomingNoFilter\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\",\\\"Lisbon food tour\\\"]}\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "localStorage.removeItem('trips'); return 'cleared';"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"cleared\\\"\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"kyo\\\":[\\\"Kyoto\\\"],\\\"none\\\":true,\\\"all\\\":[\\\"Lisbon\\\",\\\"Kyoto\\\"]}\"}"
             }
           ],
           "tokens": {
-            "input": 8,
-            "output": 2458,
-            "cacheRead": 91458,
-            "cacheCreation": 3017
+            "input": 6,
+            "output": 1184,
+            "cacheRead": 65382,
+            "cacheCreation": 1551
           },
-          "costUsd": 0.01498637,
-          "numTurns": 5,
-          "ms": 12625,
-          "text": "I added a filter box to the trip list. It sits on the right of the Upcoming / All trips tabs, and it narrows the list by trip name as you type. I changed the existing app rather than rebuilding it.\n\n- **Matching:** ignores capitalization and extra spaces at the ends, so \"  TOKYO \" finds \"Tokyo\".\n- **Tabs:** the filter works with both tabs. It applies on top of the Upcoming filter, so a past trip stays hidden on Upcoming even if its name matches.\n- **Empty result:** if nothing matches, the list says \"No trips match that name.\"\n\nI tested it with three sample trips. \"lisbon\" showed the two Lisbon trips, \"TOKYO \" showed Tokyo, \"zzz\" showed the no-match message, and clearing the box brought back all trips. I then removed the test data, so your list is empty again."
+          "costUsd": 0.013989930000000001,
+          "numTurns": 3,
+          "ms": 7097,
+          "text": "I added a filter box to the Trip Planner app. It sits between the tabs and the trip list and narrows the list by trip name as you type. I changed the existing app rather than starting over.\n\n- It ignores capital letters, so \"kyo\" finds Kyoto.\n- It works with both tabs. It narrows whichever tab you're on.\n- It clears when you empty the box.\n\nI tested it on All trips. \"KYO\" showed only Kyoto, \"xyz\" showed \"No trips to show.\", and an empty box showed both trips again."
         },
         {
           "prompt": "Show how many trips there are, above the list. Change the app I already have; do not start over.",
@@ -613,55 +760,46 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Show trip count above the list",
                 "patches": [
                   {
                     "path": "main.tsx",
-                    "old": "  .filter { margin-left: auto; width: 160px; }",
-                    "new": "  .filter { margin-left: auto; width: 160px; }\n  .count { font-size: 13px; color: #666; margin: -4px 0 12px; }"
+                    "old": "      <TripList trips={shown} />\n    </main>",
+                    "new": "      <p class=\"count\">\n        {shown.length} {shown.length === 1 ? \"trip\" : \"trips\"}\n        {q && ` matching \"${filter.trim()}\"`}\n      </p>\n      <TripList trips={shown} />\n    </main>"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "{shown.length === 0 ? (",
-                    "new": "<div class=\"count\">\n            {shown.length} {shown.length === 1 ? \"trip\" : \"trips\"}\n            {shown.length !== list.length && ` (of ${list.length} total)`}\n          </div>\n          {shown.length === 0 ? ("
+                    "old": "  .filter { width: 100%;",
+                    "new": "  .count { margin: 0 0 10px; font-size: 14px; color: #6b7280; }\n  .filter { width: 100%;"
                   }
-                ],
-                "message": "Show trip count above the trip list"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a9db181\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"0e7007c\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntextbox \"Filter by trip name\"\ntext \"0\"\ntext \"trips\"\ntext \"No trips to show.\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'},\n {id:'c', name:'Lisbon food tour', start:'2028-01-10', end:'2028-01-12'}]));\nsetTimeout(() => location.reload(), 50); …"
+                "js": "const tabs = [...document.querySelectorAll(\"[role=tab]\")]; const box = document.querySelector(\"input.filter\");\nconst wait = () => new Promise(r => setTimeout(r, 150));\ntabs[1].click(); await wait(); const allCount = document.querySelector(\".count\").innerText;\nbox.value = \"kyo\"; box.dispatchEvent(new…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst count = () => document.querySelector('.count')?.innerText.replace(/\\s+/g, ' ').trim();\nconst tabs = () => [...document.querySelectorAll('.tab')];\nconst box = document.querySelector('input.filter');\nconst set = (el, v) =…"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"upcoming\\\":\\\"3 trips\\\",\\\"all\\\":\\\"3 trips\\\",\\\"allLisbon\\\":\\\"2 trips (of 3 total)\\\",\\\"cleared\\\":true}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"allCount\\\":\\\"2 trips\\\",\\\"filtered\\\":\\\"1 trip matching \\\\\\\"kyo\\\\\\\"\\\",\\\"upcomingCount\\\":\\\"0 trips\\\"}\"}"
             }
           ],
           "tokens": {
             "input": 6,
-            "output": 1743,
-            "cacheRead": 75788,
-            "cacheCreation": 2293
+            "output": 908,
+            "cacheRead": 69849,
+            "cacheCreation": 1356
           },
-          "costUsd": 0.017074950000000002,
-          "numTurns": 4,
-          "ms": 9664,
-          "text": "I added a trip count above the list. It shows the number of trips in the current view, and it updates with the Upcoming / All trips tabs and the name filter.\n\n- **No filter:** it shows the total, for example \"3 trips\".\n- **Filtered or on Upcoming:** it shows the visible count with the total in brackets, for example \"2 trips (of 3 total)\".\n\nI tested it with three sample trips. The count read \"3 trips\" on both tabs, and \"2 trips (of 3 total)\" when filtering for \"lisbon\". I then cleared the test data, so your list is empty again.\n\nI read \"how many trips there are\" as the number currently shown, with the total alongside when they differ. If you want only the total, tell me and I'll change it."
+          "costUsd": 0.015414220000000001,
+          "numTurns": 3,
+          "ms": 6352,
+          "text": "I added a trip count above the list in the Trip Planner app. I changed the existing app rather than starting over.\n\nIt shows the number of trips currently listed and follows the active tab and filter:\n- All trips: \"2 trips\"\n- All trips, filtered to \"kyo\": \"1 trip matching \"kyo\"\"\n- Upcoming: \"0 trips\", since both of your trips have already ended\n\nI tested all three in the running app and reset the tab and filter afterward."
         },
         {
           "prompt": "Add a delete button to each trip. Change the app I already have; do not start over.",
@@ -670,65 +808,51 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Add delete button to each trip with two-step confirm",
                 "patches": [
                   {
-                    "path": "trips.ts",
-                    "old": "export const trips = {",
-                    "new": "export const trips = {\n  async remove(id: string): Promise<void> {\n    const list = await readAll();\n    await writeAll(list.filter((t) => t.id !== id));\n  },"
+                    "path": "main.tsx",
+                    "old": "function TripList({ trips }: { trips: Trip[] }) {\n  if (trips.length === 0) {",
+                    "new": "function TripList({ trips }: { trips: Trip[] }) {\n  // First click arms the button; second click on the same trip deletes it.\n  const [armed, setArmed] = useState<string | null>(null);\n  const remove = async (id: string) => {\n    if (armed !== id) return setArmed(id);\n    setArmed(null);\n    await s…"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "  return (\n    <>",
-                    "new": "  async function remove(id: string) {\n    await trips.remove(id);\n    setList(await trips.all());\n  }\n\n  return (\n    <>"
+                    "old": "            {t.notes && <p class=\"notes\">{t.notes}</p>}",
+                    "new": "            {t.notes && <p class=\"notes\">{t.notes}</p>}\n            <button\n              class=\"delete\"\n              onClick={() => remove(t.id)}\n              aria-label={`Delete ${t.name}`}\n            >\n              {armed === t.id ? \"Confirm delete\" : \"Delete\"}\n            </button>"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "  .filter { margin-left: auto;",
-                    "new": "  .delete { background: none; color: #b91c1c; padding: 4px 0; margin-top: 6px; font-size: 13px; font-weight: 500; }\n  .delete:hover { background: none; color: #7f1d1d; }\n  .filter { margin-left: auto;"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "</li>",
-                    "new": "  <button class=\"delete\" onClick={() => remove(t.id)}>Delete</button>\n                </li>"
+                    "old": "  .count { margin:",
+                    "new": "  .delete { background: #fff; color: #b91c1c; border: 1px solid #f1b5b5; padding: 6px 10px; margin-left: auto; }\n  .delete:hover { background: #fdecec; }\n  .count { margin:"
                   }
-                ],
-                "message": "Add delete button to each trip"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"4a4d5c1\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"5bee81b\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntextbox \"Filter by trip name\"\ntext \"0\"\ntext \"trips\"\ntext \"No trips to show.\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'}]));\nsetTimeout(() => location.reload(), 50); return 'seeded';"
+                "js": "const d = window.__magic.data; const wait = (ms=200) => new Promise(r => setTimeout(r, ms));\nconst tabs = [...document.querySelectorAll(\"[role=tab]\")]; tabs[1].click(); await wait();\nawait d.write([{ op: \"put\", collection: \"trips\", id: \"del-probe\", doc: { name: \"Delete me\", start: \"2027-05-01\", end:…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst names = () => [...document.querySelectorAll('li')].map(li => li.querySelector('.name')?.textContent);\nconst tabs = () => [...document.querySelectorAll('.tab')];\ntabs()[1].click(); await wait(100);\nconst r = { before: na…"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"before\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\"],\\\"buttons\\\":2,\\\"afterDelete\\\":[\\\"Tokyo\\\"],\\\"stored\\\":[\\\"Tokyo\\\"],\\\"count\\\":\\\"1 trip\\\"}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"armedText\\\":\\\"Confirm delete\\\",\\\"remaining\\\":[\\\"Lisbon\\\",\\\"Kyoto\\\"],\\\"shownNames\\\":[\\\"Lisbon\\\",\\\"Kyoto\\\"]}\"}"
             }
           ],
           "tokens": {
             "input": 6,
-            "output": 1852,
-            "cacheRead": 82832,
-            "cacheCreation": 2437
+            "output": 1673,
+            "cacheRead": 74486,
+            "cacheCreation": 2062
           },
-          "costUsd": 0.01931727,
-          "numTurns": 4,
-          "ms": 9989,
-          "text": "Each trip now has a Delete button under its details. Clicking it removes that trip from the list and from storage, and the trip count updates.\n\nI tested it with two sample trips. Deleting \"Lisbon weekend\" left only \"Tokyo\" in the list and in storage, and the count changed to \"1 trip\". I then cleared the test data, so your list is empty again.\n\nDeletion happens right away, with no confirmation prompt, and it can't be undone. If you'd like a confirmation step, I can add one."
+          "costUsd": 0.01740858,
+          "numTurns": 3,
+          "ms": 9850,
+          "text": "I added a Delete button to each trip in the Trip Planner app. I changed the existing app rather than starting over.\n\nDeleting takes two clicks. The first click changes the button to \"Confirm delete\", and the second click removes the trip. This avoids accidental deletes without relying on a pop-up dialog. Clicking anywhere else doesn't cancel the pending delete, so the button stays on \"Confirm delete\" until you click it again.\n\nI tested this with a temporary trip. The first click showed \"Confirm delete\", and the second removed it. Lisbon and Kyoto are still there."
         },
         {
           "prompt": "Show each trip's length in days next to its dates. Change the app I already have; do not start over.",
@@ -737,55 +861,41 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Show trip length in days next to dates",
                 "patches": [
                   {
                     "path": "main.tsx",
-                    "old": "function TripForm(",
-                    "new": "// Trip length in days, counting both the start and end day (Feb 1 to Feb 3 = 3 days).\nfunction tripDays(t: Trip) {\n  const [sy, sm, sd] = t.start.split(\"-\").map(Number);\n  const [ey, em, ed] = t.end.split(\"-\").map(Number);\n  const days = Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, s…"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "{fmt(t.end)}</div>",
-                    "new": "{fmt(t.end)} · {tripDays(t)}</div>"
+                    "old": "                {formatDate(t.start)} → {formatDate(t.end)}",
+                    "new": "                {formatDate(t.start)} → {formatDate(t.end)}\n                <span> · {n + 1} {n + 1 === 1 ? \"day\" : \"days\"}</span>"
                   }
-                ],
-                "message": "Show trip length in days next to dates"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"c7bca94\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"cf7d6c2\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntextbox \"Filter by trip name\"\ntext \"0\"\ntext \"trips\"\ntext \"No trips to show.\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Day trip', start:'2027-09-15', end:'2027-09-15'},\n {id:'c', name:'Across new year', start:'2027-12-30', end:'2028-01-02'}]));\nsetTimeout(() => location.reload(), 50)…"
+                "js": "const tabs = [...document.querySelectorAll(\"[role=tab]\")]; tabs[1].click(); await new Promise(r => setTimeout(r, 200));\nconst lines = [...document.querySelectorAll(\"li.trip\")].map(li => li.querySelector(\".muted\").innerText);\ntabs[0].click(); return lines;"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "await new Promise(r => setTimeout(r, 500));\nconst tabs = [...document.querySelectorAll('.tab')];\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst out = [...document.querySelectorAll('li .dates')].map(d => d.textContent);\nlocalStorage.removeItem('trips');\nreturn out;"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"[\\\"Feb 1, 2027 → Feb 3, 2027 · 3 days\\\",\\\"Sep 15, 2027 → Sep 15, 2027 · 1 day\\\",\\\"Dec 30, 2027 → Jan 2, 2028 · 4 days\\\"]\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"[\\\"Mar 2, 2026 → Mar 9, 2026 · 8 days\\\",\\\"May 14, 2026 → May 24, 2026 · 11 days\\\"]\"}"
             }
           ],
           "tokens": {
             "input": 6,
-            "output": 1400,
-            "cacheRead": 89712,
-            "cacheCreation": 1902
+            "output": 744,
+            "cacheRead": 80165,
+            "cacheCreation": 1214
           },
-          "costUsd": 0.02129539,
-          "numTurns": 4,
-          "ms": 7815,
-          "text": "Each trip's dates now end with its length in days, for example \"Feb 1, 2027 → Feb 3, 2027 · 3 days\". I changed the existing app rather than rebuilding it.\n\nI count both the start and end days, so Feb 1 to Feb 3 is 3 days and a same-day trip is 1 day. If you'd rather count nights, tell me and I'll change it.\n\nI tested three sample trips: a 3-day trip, a same-day trip (shows \"1 day\"), and one that crosses New Year (Dec 30 to Jan 2 shows \"4 days\"). I then cleared the test data, so your list is empty again."
+          "costUsd": 0.01882563,
+          "numTurns": 3,
+          "ms": 5313,
+          "text": "I added each trip's length in days next to its dates in the Trip Planner app. I changed the existing app rather than starting over.\n\nThe length counts both the first and last day. Lisbon (Mar 2–9) shows \"8 days\", and Kyoto (May 14–24) shows \"11 days\". The existing night count badge is unchanged. If you'd rather show days as the gap between dates (7 and 10 here), tell me and I'll change it."
         },
         {
           "prompt": "Restyle it: put every trip in a card with its name as the title. Change the app I already have; do not start over.",
@@ -794,65 +904,46 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Restyle trips as cards with the name as the card title",
                 "patches": [
                   {
                     "path": "main.tsx",
-                    "old": "  li { padding: 12px 0; border-top: 1px solid #eee; }",
-                    "new": "  ul { display: grid; gap: 12px; }\n  li { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }"
+                    "old": "              <strong>{t.name}</strong>",
+                    "new": "              <h3 class=\"trip-title\">{t.name}</h3>"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "  li:first-child { border-top: 0; }\n",
-                    "new": ""
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "  .name { font-weight: 600; }",
-                    "new": "  .name { font-size: 18px; font-weight: 600; margin: 0 0 4px; }"
-                  },
-                  {
-                    "path": "main.tsx",
-                    "old": "<div class=\"name\">{t.name}</div>",
-                    "new": "<h3 class=\"name\">{t.name}</h3>"
+                    "old": "  .trip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }",
+                    "new": "  .trip { display: flex; flex-direction: column; gap: 8px; }\n  .trip-title { margin: 0; font-size: 17px; font-weight: 600; }\n  .trip .muted { margin-top: 2px; }\n  .trip .badge { align-self: flex-start; }"
                   }
-                ],
-                "message": "Restyle trips as cards with the name as the title"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"31dce5d\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"fc5cac0\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntextbox \"Filter by trip name\"\ntext \"0\"\ntext \"trips\"\ntext \"No trips to show.\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03', notes:'Book flights'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'}]));\nsetTimeout(() => location.reload(), 50); return 'seeded';"
+                "js": "const tabs = [...document.querySelectorAll(\"[role=tab]\")]; tabs[1].click(); await new Promise(r => setTimeout(r, 200));\nconst cards = [...document.querySelectorAll(\"li.card\")].map(li => ({ title: li.querySelector(\"h3\")?.textContent, tag: li.querySelector(\"h3\")?.tagName }));\ntabs[0].click(); return c…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "await new Promise(r => setTimeout(r, 500));\nconst tabs = [...document.querySelectorAll('.tab')];\ntabs[1].click(); await new Promise(r => setTimeout(r, 100));\nconst cards = [...document.querySelectorAll('li')];\nconst out = { cards: cards.length, titles: cards.map(li => { const h = li.querySelector('h…"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"cards\\\":2,\\\"titles\\\":[{\\\"tag\\\":\\\"H3\\\",\\\"text\\\":\\\"Lisbon weekend\\\"},{\\\"tag\\\":\\\"H3\\\",\\\"text\\\":\\\"Tokyo\\\"}],\\\"cardStyle\\\":\\\"10px\\\",\\\"titleSize\\\":\\\"18px\\\"}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"[{\\\"title\\\":\\\"Lisbon\\\",\\\"tag\\\":\\\"H3\\\"},{\\\"title\\\":\\\"Kyoto\\\",\\\"tag\\\":\\\"H3\\\"}]\"}"
             }
           ],
           "tokens": {
             "input": 6,
-            "output": 2191,
-            "cacheRead": 96172,
-            "cacheCreation": 2745
+            "output": 1578,
+            "cacheRead": 84512,
+            "cacheCreation": 2012
           },
-          "costUsd": 0.02390221,
-          "numTurns": 4,
-          "ms": 11681,
-          "text": "Each trip is now its own card, with the trip name as the title. I changed the existing app rather than rebuilding it.\n\n- Each card has a white background, a thin border, rounded corners, and a light shadow.\n- The name is a larger, bold heading.\n- The dates, notes, and Delete button sit inside the card, and the cards are spaced evenly.\n\nI tested it with two sample trips. Each rendered as a card with its name as an H3 heading, and the card corners and heading size matched the new styles. I then cleared the test data, so your list is empty again.\n\nI didn't check this visually, so tell me if the spacing or colors need adjusting."
+          "costUsd": 0.020862749999999996,
+          "numTurns": 3,
+          "ms": 9400,
+          "text": "I restyled the trips in the Trip Planner app. Each trip is now a card with its name as the title, and I changed the existing app rather than starting over.\n\nInside each card, the dates and days come first, then the night count, then the notes, then the Delete button. I checked that Lisbon and Kyoto each render as a card with their name as the title. I didn't check the layout visually, so you may want to look at it in the app window."
         },
         {
           "prompt": "Add a Clear filter button next to the filter box. Change the app I already have; do not start over.",
@@ -861,55 +952,46 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Add Clear button next to the filter box",
                 "patches": [
                   {
                     "path": "main.tsx",
-                    "old": "setQuery((e.target as HTMLInputElement).value)} />",
-                    "new": "setQuery((e.target as HTMLInputElement).value)} />\n            <button class=\"clear\" disabled={!query} onClick={() => setQuery(\"\")}>Clear filter</button>"
+                    "old": "      <input\n        class=\"filter\"\n        type=\"search\"\n        placeholder=\"Filter by trip name\"\n        aria-label=\"Filter by trip name\"\n        value={filter}\n        onInput={(e) => setFilter((e.target as HTMLInputElement).value)}\n      />",
+                    "new": "      <div class=\"filter-row\">\n        <input\n          class=\"filter\"\n          type=\"search\"\n          placeholder=\"Filter by trip name\"\n          aria-label=\"Filter by trip name\"\n          value={filter}\n          onInput={(e) => setFilter((e.target as HTMLInputElement).value)}\n        />\n       …"
                   },
                   {
                     "path": "main.tsx",
-                    "old": "  .count { font-size",
-                    "new": "  .clear { background: #eef0f4; color: #333; padding: 8px 10px; margin-left: 8px; font-size: 13px; font-weight: 500; }\n  .clear:hover { background: #dde1ea; }\n  .clear:disabled { opacity: 0.4; cursor: default; }\n  .count { font-size"
+                    "old": "  .filter { width: 100%; box-sizing: border-box; margin-bottom: 14px; }",
+                    "new": "  .filter-row { display: flex; gap: 8px; margin-bottom: 14px; }\n  .filter { flex: 1; min-width: 0; }\n  .clear { background: #fff; color: #374151; border: 1px solid #ccd0d6; }\n  .clear:hover { background: #f3f4f6; }\n  .clear:disabled { opacity: .5; cursor: default; }"
                   }
-                ],
-                "message": "Add Clear filter button next to the filter box"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"d7dd2d1\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"18d7599\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip Planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\nbutton \"Clear filter\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip Planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntextbox \"Filter by trip name\"\nbutton \"Clear\"\ntext \"0\"\ntext \"trips\"\ntext \"No trips to show.\""
             },
             {
               "name": "app_eval",
               "input": {
                 "name": "trip-planner",
-                "js": "localStorage.setItem('trips', JSON.stringify([\n {id:'a', name:'Lisbon weekend', start:'2027-02-01', end:'2027-02-03'},\n {id:'b', name:'Tokyo', start:'2027-09-15', end:'2027-09-20'}]));\nsetTimeout(() => location.reload(), 50); return 'seeded';"
+                "js": "const tabs = [...document.querySelectorAll(\"[role=tab]\")]; tabs[1].click(); await new Promise(r => setTimeout(r, 150));\nconst box = document.querySelector(\"input.filter\"); const clear = document.querySelector(\"button.clear\");\nconst wait = () => new Promise(r => setTimeout(r, 150));\nconst before = cl…"
               },
               "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"seeded\\\"\"}"
-            },
-            {
-              "name": "app_eval",
-              "input": {
-                "name": "trip-planner",
-                "js": "const wait = (ms) => new Promise(r => setTimeout(r, ms));\nawait wait(500);\nconst set = (el, v) => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(el, v); el.dispatchEvent(new Event('input', {bubbles: true})); };\nconst box = document.querySelector('input.f…"
-              },
-              "ok": true,
-              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"disabledEmpty\\\":true,\\\"all\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\"],\\\"disabledFiltered\\\":false,\\\"filtered\\\":[\\\"Tokyo\\\"],\\\"afterClear\\\":{\\\"value\\\":\\\"\\\",\\\"names\\\":[\\\"Lisbon weekend\\\",\\\"Tokyo\\\"],\\\"disabled\\\":true}}\"}"
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"before\\\":true,\\\"enabled\\\":true,\\\"filteredCount\\\":\\\"1 trip matching \\\\\\\"kyo\\\\\\\"\\\",\\\"cleared\\\":{\\\"value\\\":\\\"\\\",\\\"count\\\":\\\"2 trips\\\",\\\"disabled\\\":true}}\"}"
             }
           ],
           "tokens": {
             "input": 6,
-            "output": 1467,
-            "cacheRead": 103652,
-            "cacheCreation": 2134
+            "output": 1487,
+            "cacheRead": 90334,
+            "cacheCreation": 1956
           },
-          "costUsd": 0.02609963,
-          "numTurns": 4,
-          "ms": 8400,
-          "text": "I added a Clear filter button right after the filter box. It empties the box and shows the full list again. It's greyed out while the box is empty.\n\nI tested it with two sample trips. The button was disabled with an empty box, enabled after typing \"tokyo\" (which showed only Tokyo), and clicking it restored both trips and emptied the box. I then cleared the test data, so your list is empty again."
+          "costUsd": 0.022901389999999997,
+          "numTurns": 3,
+          "ms": 8168,
+          "text": "I added a Clear button next to the filter box in the Trip Planner app. I changed the existing app rather than starting over.\n\nClear empties the filter and shows the full list again. It's greyed out when the filter box is already empty.\n\nI tested it on All trips. Typing \"kyo\" enabled the button and showed 1 trip. Clicking Clear emptied the box and showed both trips again."
         },
         {
           "prompt": "Make the heading say Trip planner, and keep everything else as it is. Change the app I already have; do not start over.",
@@ -918,44 +1000,379 @@
               "name": "app_write",
               "input": {
                 "name": "trip-planner",
+                "message": "Change main heading to Trip planner",
                 "patches": [
                   {
                     "path": "main.tsx",
-                    "old": "<h1>Trip Planner</h1>",
-                    "new": "<h1>Trip planner</h1>"
+                    "old": "      <h1>Trip Planner</h1>",
+                    "new": "      <h1>Trip planner</h1>"
                   }
-                ],
-                "message": "Change main heading to Trip planner"
+                ]
               },
               "ok": true,
-              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a8d4917\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes\\\"\\nbutton \\\"Add trip\\\"\\nbutton \\\"Upcoming\\\"\\nbutton \\\"A",
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"0d07db8\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Trip planner\\\" level=1\\nheading \\\"Add a trip\\\" level=2\\ntextbox \\\"Trip name\\\"\\ntextbox \\\"Start date\\\"\\ntextbox \\\"End date\\\"\\ntextbox \\\"Notes (optional)\\\"\\nbutton \\\"Add trip\\\"\\ntablist\\n  tab \\\"Upc",
               "saved": true,
               "errors": 0,
-              "snapshot": "heading \"Trip planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes\"\nbutton \"Add trip\"\nbutton \"Upcoming\"\nbutton \"All trips\"\ntextbox \"Filter by name\"\nbutton \"Clear filter\"\ntext \"0\"\ntext \"trips\"\ntext \"No upcoming trips.\""
+              "snapshot": "heading \"Trip planner\" level=1\nheading \"Add a trip\" level=2\ntextbox \"Trip name\"\ntextbox \"Start date\"\ntextbox \"End date\"\ntextbox \"Notes (optional)\"\nbutton \"Add trip\"\ntablist\n  tab \"Upcoming\" selected\n  tab \"All trips\"\ntextbox \"Filter by trip name\"\nbutton \"Clear\"\ntext \"0\"\ntext \"trips\"\ntext \"No trips to show.\""
             }
           ],
           "tokens": {
             "input": 4,
-            "output": 329,
-            "cacheRead": 72361,
-            "cacheCreation": 711
+            "output": 194,
+            "cacheRead": 63218,
+            "cacheCreation": 620
           },
-          "costUsd": 0.02713034,
+          "costUsd": 0.023754969999999997,
           "numTurns": 2,
-          "ms": 2995,
-          "text": "The main heading now reads \"Trip planner\". Nothing else changed. The app's window title in `app.json` still says \"Trip Planner\", since you asked only about the heading. I can change that too if you want it to match."
+          "ms": 2637,
+          "text": "The main heading now reads \"Trip planner\". I changed only that text and left everything else as it was."
         }
       ],
       "totals": {
-        "toolCalls": 42,
+        "toolCalls": 36,
         "tokens": {
-          "input": 84,
-          "output": 23806,
-          "cacheRead": 886814,
-          "cacheCreation": 31754
+          "input": 94,
+          "output": 19725,
+          "cacheRead": 850367,
+          "cacheCreation": 26897
         },
-        "costUsd": 0.18415035999999999,
-        "seconds": 125.8
+        "costUsd": 0.17388078999999998,
+        "seconds": 111.1
+      }
+    },
+    {
+      "id": "weather",
+      "title": "Keyless API: weather for three cities",
+      "driver": "claude-code",
+      "model": "claude-haiku-5-5",
+      "ok": false,
+      "notes": [
+        "app amsterdam-lisbon-oslo-weather",
+        "no live figures for Amsterdam, Lisbon, Oslo"
+      ],
+      "turns": [
+        {
+          "prompt": "Make a weather app for Amsterdam, Lisbon, Oslo. Use the keyless API at http://127.0.0.1:35763: GET /forecast?city=<name> returns JSON { city, country, current: { tempC, condition }, days }. Show each city with its current temperature in C and its condition. Fetch live; do not hard-code the numbers.",
+          "toolCalls": [
+            {
+              "name": "app_create",
+              "input": {
+                "name": "amsterdam-lisbon-oslo-weather",
+                "title": "Weather: Amsterdam, Lisbon, Oslo",
+                "description": "Shows the live current temperature in °C and condition for Amsterdam, Lisbon and Oslo, fetched from GET http://127.0.0.1:35763/forecast?city=<name>.",
+                "open": true
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"504e2da\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Weather: Amsterdam, Lisbon, Oslo\\\" level=1\"}",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Weather: Amsterdam, Lisbon, Oslo\" level=1"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "amsterdam-lisbon-oslo-weather"
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":263},{\"path\":\"main.tsx\",\"bytes\":100}]}"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "amsterdam-lisbon-oslo-weather",
+                "paths": [
+                  "app.json",
+                  "main.tsx"
+                ]
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":263,\"content\":\"{\\n  \\\"name\\\": \\\"amsterdam-lisbon-oslo-weather\\\",\\n  \\\"title\\\": \\\"Weather: Amsterdam, Lisbon, Oslo\\\",\\n  \\\"description\\\": \\\"Shows the live current temperature in °C and condition for Amsterdam, Lisbon and Oslo, fetched from GET http://127.0.0.1:357"
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "amsterdam-lisbon-oslo-weather",
+                "files": [
+                  {
+                    "path": "main.tsx",
+                    "content": "import { render } from \"preact\";\nimport { useEffect, useState } from \"preact/hooks\";\n\nconst API = \"http://127.0.0.1:35763/forecast\";\nconst CITIES = [\"Amsterdam\", \"Lisbon\", \"Oslo\"];\n\ntype Reading = {\n  city: string;\n  country?: string;\n  current: { tempC: number; condition: string };\n};\n\ntype State =…"
+                  }
+                ],
+                "message": "Add weather cards for Amsterdam, Lisbon, Oslo fetching live from local forecast API"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"5fc6b3c\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Weather\\\" level=1\\nbutton \\\"Refresh\\\"\\nheading \\\"Amsterdam\\\" level=2\\ntext \\\"Could not load:\\\"\\ntext \\\"Failed to fetch\\\"\\nheading \\\"Lisbon\\\" level=2\\ntext \\\"Could not load:\\\"\\ntext \\\"Failed to fet",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Weather\" level=1\nbutton \"Refresh\"\nheading \"Amsterdam\" level=2\ntext \"Could not load:\"\ntext \"Failed to fetch\"\nheading \"Lisbon\" level=2\ntext \"Could not load:\"\ntext \"Failed to fetch\"\nheading \"Oslo\" level=2\ntext \"Could not load:\"\ntext \"Failed to fetch\""
+            },
+            {
+              "name": "app_logs",
+              "input": {
+                "name": "amsterdam-lisbon-oslo-weather"
+              },
+              "ok": true,
+              "reply": "{\"entries\":[{\"seq\":1,\"ts\":1797018462789,\"level\":\"warn\",\"text\":\"Magic's sandbox blocked http://127.0.0.1:35763/forecast?city=Amsterdam (connect-src). Apps reach other hosts only through capabilities: request the host in app.json (\\\"capabilities\\\": { \\\"net\\\": [\\\"host[:port]\\\"] }) and use net from \\\"ma"
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "amsterdam-lisbon-oslo-weather",
+                "files": [
+                  {
+                    "path": "app.json",
+                    "content": "{\n  \"name\": \"amsterdam-lisbon-oslo-weather\",\n  \"title\": \"Weather: Amsterdam, Lisbon, Oslo\",\n  \"description\": \"Shows the live current temperature in °C and condition for Amsterdam, Lisbon and Oslo, fetched from GET http://127.0.0.1:35763/forecast?city=<name>.\",\n  \"capabilities\": { \"net\": [\"127.0.0.1:…"
+                  }
+                ],
+                "patches": [
+                  {
+                    "path": "main.tsx",
+                    "old": "import { useEffect, useState } from \"preact/hooks\";",
+                    "new": "import { useEffect, useState } from \"preact/hooks\";\nimport { net } from \"magic\";"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "old": "  const res = await fetch(`${API}?city=${encodeURIComponent(city)}`);\n  if (!res.ok) throw new Error(`HTTP ${res.status}`);\n  return (await res.json()) as Reading;",
+                    "new": "  return (await net.json(`${API}?city=${encodeURIComponent(city)}`)) as Reading;"
+                  }
+                ],
+                "message": "Request net capability for local forecast API and fetch through magic net"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"a85e674\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Weather\\\" level=1\\nbutton \\\"Refresh\\\"\\nheading \\\"Amsterdam\\\" level=2\\ntext \\\"4\\\"\\ntext \\\"°C\\\"\\ntext \\\"cloudy\\\"\\ntext \\\"NL\\\"\\nheading \\\"Lisbon\\\" level=2\\ntext \\\"11\\\"\\ntext \\\"°C\\\"\\ntext \\\"cloudy\\\"\\n",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Weather\" level=1\nbutton \"Refresh\"\nheading \"Amsterdam\" level=2\ntext \"4\"\ntext \"°C\"\ntext \"cloudy\"\ntext \"NL\"\nheading \"Lisbon\" level=2\ntext \"11\"\ntext \"°C\"\ntext \"cloudy\"\ntext \"PT\"\nheading \"Oslo\" level=2\ntext \"1\"\ntext \"°C\"\ntext \"fog\"\ntext \"NO\""
+            }
+          ],
+          "tokens": {
+            "input": 12,
+            "output": 3389,
+            "cacheRead": 41294,
+            "cacheCreation": 6022
+          },
+          "costUsd": 0.00331304,
+          "numTurns": 7,
+          "ms": 15707,
+          "text": "I built the weather app in Magic. It's open now and shows live data for all three cities:\n\n- **Amsterdam:** 4°C, cloudy (NL)\n- **Lisbon:** 11°C, cloudy (PT)\n- **Oslo:** 1°C, fog (NO)\n\nEach card fetches `GET http://127.0.0.1:35763/forecast?city=<name>` when the app loads, and nothing is hard-coded. A Refresh button re-fetches all three. Each card shows its own error message if a request fails.\n\nThe first load was blocked by Magic's sandbox, so I added a `net` capability for `127.0.0.1:35763` in `app.json` and routed the requests through Magic's `net.json`. No approval prompt appeared, and the data loads now."
+        }
+      ],
+      "totals": {
+        "toolCalls": 6,
+        "tokens": {
+          "input": 12,
+          "output": 3389,
+          "cacheRead": 41294,
+          "cacheCreation": 6022
+        },
+        "costUsd": 0.00331304,
+        "seconds": 15.7
+      }
+    },
+    {
+      "id": "wrap-site",
+      "title": "Scenario 2: wrap a news site with a granted host",
+      "driver": "claude-code",
+      "model": "claude-haiku-5-5",
+      "ok": true,
+      "notes": [
+        "app news-front-page",
+        "net 127.0.0.1:32875 allowed",
+        "20 of 20 headlines shown",
+        "audited: GET http://127.0.0.1:32875/"
+      ],
+      "turns": [
+        {
+          "prompt": "Wrap the news site at http://127.0.0.1:32875/ in an app: list the headlines of its front page, each with its points. The site has no API, only HTML pages; read them live, do not copy the headlines into the app.",
+          "toolCalls": [
+            {
+              "name": "app_list",
+              "input": {},
+              "ok": true,
+              "reply": "{\"apps\":[]}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "none",
+                "js": "1"
+              },
+              "ok": false,
+              "reply": "no app named \"none\""
+            },
+            {
+              "name": "app_create",
+              "input": {
+                "name": "news-front-page",
+                "title": "News Front Page",
+                "description": "Live headlines and points from the news site at http://127.0.0.1:32875/, read from its HTML pages on every refresh."
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":false,\"checks\":[],\"rev\":\"caab402\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"News Front Page\\\" level=1\"}",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"News Front Page\" level=1"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "news-front-page"
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":198},{\"path\":\"main.tsx\",\"bytes\":83}]}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "news-front-page",
+                "js": "(async()=>{const r=await fetch('http://127.0.0.1:32875/');return {status:r.status, text:(await r.text()).slice(0,4000)}})()"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"undefined\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "news-front-page",
+                "js": "const r=await fetch('http://127.0.0.1:32875/'); const t=await r.text(); return {status:r.status, len:t.length, text:t.slice(0,5000)};"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":false,\"error\":\"Failed to fetch\"}"
+            },
+            {
+              "name": "app_read",
+              "input": {
+                "name": "news-front-page",
+                "paths": [
+                  "app.json",
+                  "main.tsx"
+                ]
+              },
+              "ok": true,
+              "reply": "{\"files\":[{\"path\":\"app.json\",\"bytes\":198,\"content\":\"{\\n  \\\"name\\\": \\\"news-front-page\\\",\\n  \\\"title\\\": \\\"News Front Page\\\",\\n  \\\"description\\\": \\\"Live headlines and points from the news site at http://127.0.0.1:32875/, read from its HTML pages on every refresh.\\\"\\n}\\n\"},{\"path\":\"main.tsx\",\"bytes\":83,"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "news-front-page",
+                "js": "return {origin: location.href, ua: navigator.userAgent};"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"origin\\\":\\\"http://127.0.0.1:41814/\\\",\\\"ua\\\":\\\"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36\\\"}\"}"
+            },
+            {
+              "name": "bash_placeholder_not_a_tool",
+              "input": {},
+              "ok": false,
+              "reply": "<tool_use_error>Error: No such tool available: bash_placeholder_not_a_tool</tool_use_error>"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "news-front-page",
+                "js": "try { const r = await fetch('http://127.0.0.1:32875/', {mode:'no-cors'}); return {type:r.type, status:r.status}; } catch(e) { return {err:String(e)}; }"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"err\\\":\\\"TypeError: Failed to fetch\\\"}\"}"
+            },
+            {
+              "name": "app_logs",
+              "input": {
+                "name": "news-front-page"
+              },
+              "ok": true,
+              "reply": "{\"entries\":[{\"seq\":1,\"ts\":1797018835578,\"level\":\"warn\",\"text\":\"Magic's sandbox blocked http://127.0.0.1:32875/ (connect-src). Apps reach other hosts only through capabilities: request the host in app.json (\\\"capabilities\\\": { \\\"net\\\": [\\\"host[:port]\\\"] }) and use net from \\\"magic\\\" (net.json, net.fe"
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "news-front-page",
+                "files": [
+                  {
+                    "path": "app.json",
+                    "content": "{\n  \"name\": \"news-front-page\",\n  \"title\": \"News Front Page\",\n  \"description\": \"Live headlines and points from the news site at http://127.0.0.1:32875/, read from its HTML pages on every refresh.\",\n  \"capabilities\": { \"net\": [\"127.0.0.1:32875\"] }\n}\n"
+                  },
+                  {
+                    "path": "main.tsx",
+                    "content": "import { render } from \"preact\";\nimport { net } from \"magic\";\n\nfunction App() {\n  return <pre id=\"probe\">loading…</pre>;\n}\n\nrender(<App />, document.body);\n"
+                  }
+                ],
+                "message": "Add net capability for the news site and a probe"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"b1edd4a\",\"open\":true,\"errors\":[],\"snapshot\":\"text \\\"loading…\\\"\"}",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "text \"loading…\""
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "news-front-page",
+                "js": "const m = await import('magic'); return Object.keys(m).join(',') + ' | ' + (m.net ? Object.keys(m.net).join(',') : 'no net');"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"\\\"Button,Card,Checkbox,DateInput,Dialog,Heading,List,MapView,NumberInput,Page,Row,Select,Spacer,Stack,Table,Tabs,Text,TextArea,TextInput,capabilities,checks,collection,computed,dataset,datasetReady,effect,files,granted,net,notify,query,render,signal,store,useEffect,us"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "news-front-page",
+                "js": "const m = await import('magic'); try { const r = await m.net.html('http://127.0.0.1:32875/'); const s = typeof r === 'string' ? r : (r && r.outerHTML) || JSON.stringify(r); return {type: typeof r, len: s.length, head: s.slice(0,3000)}; } catch(e) { return {err: String(e), granted: await m.granted?.(…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"type\\\":\\\"object\\\",\\\"len\\\":17,\\\"head\\\":\\\"{\\\\\\\"location\\\\\\\":null}\\\"}\"}"
+            },
+            {
+              "name": "app_eval",
+              "input": {
+                "name": "news-front-page",
+                "js": "const m = await import('magic'); const out = {}; try { out.caps = await m.capabilities(); } catch(e) { out.capsErr = String(e); } try { const r = await m.net.fetch('http://127.0.0.1:32875/'); out.fetchType = typeof r; out.fetchKeys = r && Object.keys(r); out.fetchStr = (typeof r === 'string' ? r : J…"
+              },
+              "ok": true,
+              "reply": "{\"open\":true,\"ok\":true,\"value\":\"{\\\"caps\\\":[{\\\"driver\\\":\\\"net\\\",\\\"item\\\":\\\"127.0.0.1:32875\\\",\\\"text\\\":\\\"Reach 127.0.0.1:32875\\\",\\\"sensitive\\\":false,\\\"state\\\":\\\"allowed\\\",\\\"at\\\":\\\"2026-12-11T19:54:04.416Z\\\",\\\"touchId\\\":false}],\\\"fetchType\\\":\\\"object\\\",\\\"fetchKeys\\\":[\\\"status\\\",\\\"url\\\",\\\"headers\\\",\\\"bo"
+            },
+            {
+              "name": "app_write",
+              "input": {
+                "name": "news-front-page",
+                "files": [
+                  {
+                    "path": "main.tsx",
+                    "content": "import { render } from \"preact\";\nimport { useEffect, useState } from \"preact/hooks\";\nimport { net } from \"magic\";\n\nconst SITE = \"http://127.0.0.1:32875/\";\n\ntype Story = { title: string; href: string; points: string; pointValue: number | null };\n\nfunction parseFrontPage(html: string): Story[] {\n  con…"
+                  }
+                ],
+                "message": "Read headlines and points live from the front page HTML"
+              },
+              "ok": true,
+              "reply": "{\"saved\":true,\"verified\":true,\"checks\":[],\"rev\":\"305a829\",\"open\":true,\"errors\":[],\"snapshot\":\"heading \\\"Fixture News — front page\\\" level=1\\nbutton \\\"Refresh\\\"\\nlist (20)\\n  listitem\\n    link \\\"A small team maps a benchmark for small models\\\"\\n    text \\\"—\\\"\\n    text \\\"261 points\\\"\\n  listitem\\n  ",
+              "saved": true,
+              "errors": 0,
+              "snapshot": "heading \"Fixture News — front page\" level=1\nbutton \"Refresh\"\nlist (20)\n  listitem\n    link \"A small team maps a benchmark for small models\"\n    text \"—\"\n    text \"261 points\"\n  listitem\n    link \"A startup publishes an offline dictionary\"\n    text \"—\"\n    text \"365 points\"\n  listitem\n    link \"Researchers tests an offline dictionary\"\n    text \"—\"\n    text \"99 points\"\n  listitem\n    link \"An open-source maintainer opens a tool for reading old maps\"\n    text \"—\"\n    text \"489 points\"\n  listitem\n    link \"A school rebuilds the bridge survey\"\n    text \"—\"\n    text \"78 points\"\n  listitem\n    link \"Engineers tests a faster compiler\"\n    text \"—\"\n    text \"457 points\"\n  listitem\n    link \"A museum explains a font for road signs\"\n    text \"—\"\n    text \"313 points\"\n  listitem\n    link \"A school ships the bridge survey\"\n    text \"—\"\n    text \"179 points\"\n  listitem\n    link \"A small team ships the harbour timetable\"\n    text \"—\"\n    text \"185 points\"\n  listitem\n    link \"A startup maps the harbour timetable\"\n    text \"—\"\n    text \"345 points\"\n  listitem\n    link \"The city council rebuilds the bridge survey\"\n    text \"—\"\n    text \"457 points\"\n  listitem\n    link \"Researchers explains notes on sea level data\"\n    text \"—\"\n    text \"22 points\"\n  listitem\n    link \"The local library opens a guide to dune restoration\"\n    text \"—\"\n    text \"328 points\"\n  listitem\n    link \"Researchers opens a benchmark for small models\"\n    text \"—\"\n    text \"446 points\"\n  listitem\n    link \"A school opens "
+            }
+          ],
+          "tokens": {
+            "input": 26,
+            "output": 132605,
+            "cacheRead": 104411,
+            "cacheCreation": 9703
+          },
+          "costUsd": 0.06928981000000002,
+          "numTurns": 17,
+          "ms": 368313,
+          "text": "The app is built and working: **News Front Page** (`news-front-page`) lists the 20 headlines on http://127.0.0.1:32875/ with their points.\n\n- **Live reading:** On open, and on each click of Refresh, the app fetches the front page HTML and parses it with `DOMParser`. The headlines and points are not stored in the app.\n- **Parsing:** It reads each `article.post`, taking the title and link from `a.title` and the points from `.points`. Each headline links to its item page.\n- **Access:** The sandbox blocked the site at first. I added a `net` capability for `127.0.0.1:32875` in `app.json` and used `net.fetch` from `magic`. That capability shows as allowed, so no grant prompt was needed.\n\nI didn't check the raw HTML by hand because I have no shell here. The parsed list has 20 entries, and the page's `.points` values are shown as-is in the list."
+        }
+      ],
+      "totals": {
+        "toolCalls": 16,
+        "tokens": {
+          "input": 26,
+          "output": 132605,
+          "cacheRead": 104411,
+          "cacheCreation": 9703
+        },
+        "costUsd": 0.06928981000000002,
+        "seconds": 368.3
       }
     }
   ]

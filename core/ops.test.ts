@@ -15,6 +15,7 @@ import {
   type WriteError,
 } from "./contracts.ts";
 import { type Core, createOps } from "./ops.ts";
+import { runtimeWsUrl } from "./serve.ts";
 
 type Msg = Record<string, unknown>;
 
@@ -36,7 +37,7 @@ class FakeRuntime {
   evalReply: Msg = { ok: true, value: "42" };
   opened: Promise<void>;
   constructor(port: number, origin = appOrigin(port), readyOnHello = false) {
-    this.ws = new WebSocket(`ws://127.0.0.1:${port}${RUNTIME_WS_PATH}`, {
+    this.ws = new WebSocket(runtimeWsUrl(port), {
       headers: { Origin: origin },
     } as never);
     this.opened = new Promise((resolve, reject) => {
@@ -140,6 +141,7 @@ async function setup(env?: {
       ...p,
       registry: join(p.dataDir, "registry.json"),
       socket: join(p.dataDir, "core.sock"),
+      grants: join(p.dataDir, "grants.db"),
       token: join(p.dataDir, "core.token"),
       trashDir: join(p.dataDir, "..", "trash"),
     },

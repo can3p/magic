@@ -17,6 +17,7 @@
       .more input[type="text"] { font: inherit; width: 120px; padding: 2px 6px; }
       .problem { color: #c33; font-size: 12px; }
       .danger { color: #c33; }
+      .badge { color: #a60; font-size: 12px; border: 1px solid #a60; border-radius: 9px; padding: 0 8px; background: none; cursor: pointer; }
       footer { margin-top: 20px; padding-top: 12px; border-top: 1px solid #ddd; color: #666; font-size: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       #version { font-weight: 600; }
       #status { flex: 1; }
@@ -32,6 +33,7 @@
     <footer id="footer">
       <div id="version"></div>
       <div id="status"></div>
+      <button id="permissions">Permissions…</button>
       <button id="update" hidden></button>
     </footer>
     <script>
@@ -59,6 +61,14 @@
               s.className = "state";
               s.textContent = "Open";
               info.append(s);
+            }
+            if (a.grantBadge) {
+              const badge = document.createElement("button");
+              badge.className = "badge";
+              badge.textContent = a.grantBadge;
+              badge.title = "Review what " + a.title + " asks for";
+              badge.onclick = () => post("/permissions/" + a.name);
+              info.append(badge);
             }
             const open = document.createElement("button");
             open.textContent = "Open";
@@ -123,6 +133,7 @@
       }
       const updateBtn = document.getElementById("update");
       let action;
+      document.getElementById("permissions").onclick = () => post("/permissions");
       updateBtn.onclick = () => action && post("/update/" + action);
       async function refreshUpdate() {
         try {

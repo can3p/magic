@@ -9,7 +9,16 @@ import { apiDriver } from "./drivers/api.ts";
 import { claudeCodeDriver } from "./drivers/claude-code.ts";
 import { fakeDriver } from "./drivers/fake.ts";
 import { buildLib, connectMcp, EvalCore, makeSandbox, ROOT, removeSandbox, waitFor } from "./host.ts";
-import type { DriverFactory, EvalCtx, EvalDef, EvalRecord, ResultFile, Tokens, TurnRecord } from "./types.ts";
+import type {
+  DriverFactory,
+  EvalCtx,
+  EvalDef,
+  EvalRecord,
+  EvalWorld,
+  ResultFile,
+  Tokens,
+  TurnRecord,
+} from "./types.ts";
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 export const DRIVERS: Record<string, DriverFactory> = {
@@ -61,11 +70,16 @@ export async function runEval(
   const factory = DRIVERS[opts.driver];
   if (!factory) throw new Error(`unknown driver ${opts.driver} (${Object.keys(DRIVERS).join(", ")})`);
   const sb = makeSandbox(opts.libDir);
+  const workDir = join(sb.root, "work");
   const core = new EvalCore(sb);
+  let world: EvalWorld | undefined;
   const turns: TurnRecord[] = [];
   let mcp: Awaited<ReturnType<typeof connectMcp>> | undefined;
   let driver: ReturnType<DriverFactory> | undefined;
   try {
+    world = await def.setup?.({ workDir });
+    const vars = world?.vars ?? {};
+    const prompts = def.prompts.map((p) => p.replace(/\{\{(\w+)\}\}/g, (m, k: string) => vars[k] ?? m));
     await core.ready();
     mcp = await connectMcp(sb);
     const conn = mcp;
@@ -103,12 +117,23 @@ export async function runEval(
           { collection, id, doc },
         );
       },
+      vars,
+      workDir,
+      sheets: core.sheets,
+      grants: async (app) => (await core.request("grants.list", {})).find((a) => a.name === app),
+      audit: (app) => core.request("audit.list", { app, limit: 200 }),
       pageErrors: async (app) => {
-        const r = (await conn.call("app_logs", { name: app })).structured as {
-          entries: { level: string; text: string }[];
-        };
+        // The final app's errors only: reload it and read what it reports from then on. Errors of earlier
+        // versions, which the agent may have fixed since, don't count (checks judge the result, not steps).
+        type Logs = { entries: { seq: number; level: string; text: string }[] };
+        const last = (await conn.call("app_logs", { name: app, limit: 1 })).structured as Logs;
+        const after = last.entries.at(-1)?.seq ?? 0;
+        core.host.errors.delete(app);
+        await conn.call("app_eval", { name: app, js: "setTimeout(() => location.reload(), 0); return true" });
+        await new Promise((r) => setTimeout(r, 3000));
+        const fresh = (await conn.call("app_logs", { name: app, after, limit: 100 })).structured as Logs;
         return [
-          ...r.entries.filter((e) => e.level === "error").map((e) => e.text),
+          ...fresh.entries.filter((e) => e.level === "error").map((e) => e.text),
           ...(core.host.errors.get(app) ?? []),
         ];
       },
@@ -116,12 +141,13 @@ export async function runEval(
     driver = factory({
       env: sb.env,
       repoRoot: ROOT,
-      workDir: join(sb.root, "work"),
+      workDir,
       model: opts.model,
       mcp: conn,
       evalId: def.id,
+      vars,
     });
-    for (const [i, prompt] of def.prompts.entries()) {
+    for (const [i, prompt] of prompts.entries()) {
       const rec = await driver.turn(prompt, i);
       turns.push(rec);
       if (rec.error) break;
@@ -143,6 +169,7 @@ export async function runEval(
     };
   } finally {
     await driver?.close().catch(() => {});
+    await world?.stop?.();
     await mcp?.close().catch(() => {});
     await core.host.closeAll().catch(() => {});
     await core.shutdown().catch(() => {});

@@ -42,6 +42,7 @@ describe("buildMenu", () => {
       "Delete CLOCK…",
       "Delete NOTES…",
       "-",
+      "Permissions…",
       "Connect an agent…",
       "-",
       "Quit Magic",
@@ -112,6 +113,7 @@ describe("buildApplicationMenu", () => {
     expect(items.map((i) => "label" in i && i.label)).toEqual([
       "About Magic",
       "Check for Updates…",
+      "Permissions…",
       "Connect an agent…",
       "Open Launcher",
       "Quit Magic",
@@ -137,4 +139,15 @@ describe("buildApplicationMenu", () => {
     expect(check(checkStarted(idle, true))).toMatchObject({ action: ACTION.update, enabled: false });
     expect(check(ready)).toMatchObject({ label: "Restart to Update to 0.2.2…", action: ACTION.restart });
   });
+});
+
+test("Permissions… has its own action in the menu bar menu and the application menu", () => {
+  const bar = buildMenu({ apps: [], update: initialUpdate("1") }).find(
+    (i) => i.type === "normal" && i.label === "Permissions…",
+  );
+  expect(bar).toEqual({ type: "normal", label: "Permissions…", action: ACTION.permissions });
+  const app = buildApplicationMenu(initialUpdate("1"))[0]?.submenu.find(
+    (i) => "label" in i && i.label === "Permissions…",
+  );
+  expect(app).toMatchObject({ action: ACTION.permissions });
 });

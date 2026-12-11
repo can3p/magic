@@ -6,6 +6,7 @@ import { effect } from "@preact/signals";
 import { Window } from "happy-dom";
 import { h } from "preact";
 import type { Change, DataOp, DataTransport, Json, RuntimeGlobal, StoredDoc } from "../../core/contracts.ts";
+import { unavailableCaps } from "../../runtime/caps.ts";
 import { build } from "../build.ts";
 import { render } from "../index.tsx";
 import { memoryTransport, resetHub } from "./hub.ts";
@@ -113,6 +114,7 @@ const installRuntime = (data: DataTransport) => {
     reportError() {},
     state: { get: () => undefined, set() {} },
     data,
+    caps: unavailableCaps(),
     shadow: false,
     onDispose: (fn: () => void) => disposers.push(fn),
   } satisfies RuntimeGlobal;

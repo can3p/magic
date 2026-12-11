@@ -68,6 +68,16 @@ async function main(): Promise<void> {
           throw new Error("confirm.answer needs an integer id and a boolean ok");
         core.answerConfirm(req.params.id, req.params.ok);
         return null;
+      case "grant.answer":
+        core.answerGrant(req.params);
+        return null;
+      case "grant.set":
+        await core.setGrant(req.params);
+        return null;
+      case "grants.list":
+        return core.listGrants();
+      case "audit.list":
+        return core.auditList(req.params);
       case "shutdown":
         return null;
       default:

@@ -1,0 +1,10 @@
+{
+  "name": "weather",
+  "title": "Weather",
+  "description": "Five-day forecasts for three cities from a keyless API",
+  "window": { "width": 440, "height": 620 },
+  "capabilities": {
+    "net": ["127.0.0.1:8402"],
+    "notifications": true
+  }
+}

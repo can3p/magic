@@ -31,10 +31,11 @@ class FakeSocket implements SocketLike {
   }
 }
 
-function setup(url = "http://127.0.0.1:41000/?v=abc123", html = "") {
+function setup(url = "http://127.0.0.1:41000/?v=abc123", html = "", prep?: (win: Window) => void) {
   FakeSocket.all = [];
   const win = new Window({ url });
   win.document.body.innerHTML = html;
+  prep?.(win);
   const timers: (() => void)[] = [];
   const frames: (() => void)[] = [];
   (win as unknown as { requestAnimationFrame: unknown }).requestAnimationFrame = (f: () => void) => {
@@ -196,6 +197,28 @@ describe("errors", () => {
     expect(typeof errs[0]?.stack).toBe("string");
   });
 
+  test("a CSP block is a warning that names the capability way, once per blocked URL", () => {
+    const t = setup();
+    t.sock().open();
+    const violation = (uri: string, directive: string) => {
+      const ev = new t.win.Event("securitypolicyviolation");
+      Object.assign(ev, { blockedURI: uri, effectiveDirective: directive });
+      t.win.dispatchEvent(ev);
+    };
+    violation("http://127.0.0.1:8402/forecast", "connect-src");
+    violation("http://127.0.0.1:8402/forecast", "connect-src");
+    violation("https://cdn.example/x.js", "script-src-elem");
+    const logs = t
+      .sock()
+      .msgs()
+      .filter((m) => m.t === "log") as { level: string; text: string }[];
+    expect(logs.map((l) => l.level)).toEqual(["warn", "warn"]);
+    expect(logs[0]?.text).toContain("http://127.0.0.1:8402/forecast");
+    expect(logs[0]?.text).toContain('"capabilities": { "net"');
+    expect(logs[0]?.text).toContain("net.json");
+    expect(logs[1]?.text).toContain('"magic", "preact"');
+  });
+
   test("a script element failing to load is a load error", () => {
     const t = setup();
     t.sock().open();
@@ -269,6 +292,21 @@ describe("core messages", () => {
     expect(t.sock().url).toBe("ws://127.0.0.1:41000/__magic/ws");
     t.sock().open();
     expect(t.sock().msgs()[0]).toEqual({ t: "hello", rev: "abc123" });
+  });
+
+  test("the runtime key in the fragment goes on the socket url, into sessionStorage, and off the address", () => {
+    const t = setup("http://127.0.0.1:41000/?v=abc123#magic-key=k1");
+    expect(t.sock().url).toBe("ws://127.0.0.1:41000/__magic/ws?magic-key=k1");
+    expect(t.win.location.href).toBe("http://127.0.0.1:41000/?v=abc123");
+    expect(t.win.sessionStorage.getItem("magic:key")).toBe("k1");
+  });
+
+  test("after a reload the key comes from sessionStorage, and a fragment without one is left alone", () => {
+    const t = setup("http://127.0.0.1:41000/?v=def456#tab=2", "", (w) =>
+      w.sessionStorage.setItem("magic:key", "k1"),
+    );
+    expect(t.sock().url).toBe("ws://127.0.0.1:41000/__magic/ws?magic-key=k1");
+    expect(t.win.location.href).toBe("http://127.0.0.1:41000/?v=def456#tab=2");
   });
 
   test("reload replaces the location with /?v=", () => {

@@ -14,6 +14,7 @@
     "@types/bun": "^1.4.5",
     "@types/sql.js": "^1.16.1",
     "happy-dom": "^21.0.4",
+    "hyparquet-writer": "^0.18.9",
     "playwright": "^1.65.2",
     "typescript": "^7.0.2"
   },
@@ -21,6 +22,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@preact/signals": "^2.11.4",
+    "hyparquet": "^1.35.1",
     "isomorphic-git": "^1.45.7",
     "preact": "^11.3.0",
     "sql.js": "^1.17.0",

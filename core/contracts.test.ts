@@ -1,5 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { indexHtml, isAppName, isAppPath, LIB_FILES, paths, REV, TOOLS } from "./contracts.ts";
+import {
+  cspFor,
+  grantKey,
+  HARDEN_SCRIPT,
+  HARDEN_SCRIPT_HASH,
+  IMPORT_MAP,
+  IMPORT_MAP_HASH,
+  indexHtml,
+  isAppName,
+  isAppPath,
+  LIB_FILES,
+  paths,
+  REV,
+  TOOLS,
+} from "./contracts.ts";
 
 describe("contracts", () => {
   test("app names", () => {
@@ -49,5 +63,33 @@ describe("contracts", () => {
   test("every tool requires name except app_list", () => {
     for (const [tool, t] of Object.entries(TOOLS))
       if (tool !== "app_list") expect((t.inputSchema.required as string[]).includes("name")).toBe(true);
+  });
+
+  test("the CSP lets the page reach only its own origin and WebSocket", () => {
+    const csp = cspFor(41007);
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("connect-src 'self' ws://127.0.0.1:41007;");
+    expect(csp).not.toMatch(/https?:|\*/);
+  });
+
+  test("the CSP allows the inline import map by its hash", () => {
+    const h = new Bun.CryptoHasher("sha256").update(IMPORT_MAP).digest("base64");
+    expect(IMPORT_MAP_HASH).toBe(`sha256-${h}`);
+    expect(cspFor(41007)).toContain(`'${IMPORT_MAP_HASH}'`);
+    expect(indexHtml({ name: "a", title: "A" })).toContain(`<script type="importmap">${IMPORT_MAP}</script>`);
+  });
+
+  test("the CSP allows the hardening script by its hash, and the page runs it first in <head>", () => {
+    const h = new Bun.CryptoHasher("sha256").update(HARDEN_SCRIPT).digest("base64");
+    expect(HARDEN_SCRIPT_HASH).toBe(`sha256-${h}`);
+    expect(cspFor(41007)).toContain(`'${HARDEN_SCRIPT_HASH}'`);
+    expect(cspFor(41007).split("; ")[1]).not.toContain("unsafe-inline");
+    const html = indexHtml({ name: "a", title: "A" });
+    expect(html).toContain(`<head><script>${HARDEN_SCRIPT}</script><meta charset`);
+    expect(html.indexOf("<script>")).toBe(html.indexOf("<script"));
+  });
+
+  test("grant keys join driver and item", () => {
+    expect(grantKey({ driver: "net", item: "api.example.com" })).toBe("net:api.example.com");
   });
 });

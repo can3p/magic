@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Window } from "happy-dom";
 import { type ComponentChild, h, render as preactRender } from "preact";
-import { type CheckContext, LIB_FILES } from "../core/contracts.ts";
+import { type CapTransport, type CheckContext, type GrantStatus, LIB_FILES } from "../core/contracts.ts";
 import { build } from "./build.ts";
 import { Button, Checkbox, DateInput, Dialog, List, Table, Tabs, TextArea, TextInput } from "./ui.tsx";
 
@@ -304,6 +304,10 @@ describe("reference", () => {
     "ReadonlySignal",
     "Checks",
     "CheckContext",
+    "GrantStatus",
+    "GrantState",
+    "MapMarker",
+    "MapProps",
   ];
 
   test("REFERENCE.md mentions every export of magic", async () => {
@@ -313,9 +317,9 @@ describe("reference", () => {
     expect(names.filter((n) => !new RegExp(`\\b${n}\\b`).test(ref))).toEqual([]);
   });
 
-  test("REFERENCE.md stays under 8000 characters (sdk/README.md)", () => {
+  test("REFERENCE.md stays under 10500 characters (sdk/README.md)", () => {
     const ref = readFileSync(join(import.meta.dir, "REFERENCE.md"), "utf8");
-    expect(ref.length).toBeLessThan(8000);
+    expect(ref.length).toBeLessThan(10500);
   });
 });
 
@@ -380,5 +384,95 @@ describe("render", () => {
     await tick();
     expect(document.querySelectorAll("#magic-sdk-style").length).toBe(1);
     expect(document.body.textContent).toContain("ok");
+  });
+});
+
+describe("capabilities", () => {
+  /** A fake runtime caps transport: `set` changes the statuses and sends `cap.changed` to the listener. */
+  function fakeCaps(initial: GrantStatus[]) {
+    let current = initial;
+    let listener: ((g: GrantStatus[]) => void) | undefined;
+    const transport = {
+      call: async () => null,
+      subscribe: () => ({ ready: Promise.resolve(null), close() {} }),
+      status: () => current,
+      onStatus(fn: (g: GrantStatus[]) => void) {
+        listener = fn;
+        return () => {
+          listener = undefined;
+        };
+      },
+    };
+    return {
+      transport: transport as unknown as CapTransport,
+      set(next: GrantStatus[]) {
+        current = next;
+        listener?.(next);
+      },
+    };
+  }
+
+  const item = (driver: GrantStatus["driver"], name: string, state: GrantStatus["state"]): GrantStatus => ({
+    driver,
+    item: name,
+    text: `Use ${name}`,
+    sensitive: false,
+    state,
+  });
+
+  const useCaps = (transport: CapTransport) => {
+    (globalThis as { __magic?: unknown }).__magic = { reportError: () => {}, caps: transport };
+  };
+
+  test("granted() is true only for an allowed item of that driver, or any allowed item of it", async () => {
+    const fake = fakeCaps([
+      item("net", "api.test", "allowed"),
+      item("files", "/d/x", "pending"),
+      item("notifications", "notifications", "denied"),
+    ]);
+    useCaps(fake.transport);
+    const { granted, capabilities } = await import("./index.tsx");
+    expect(granted("net")).toBe(true);
+    expect(granted("net", "api.test")).toBe(true);
+    expect(granted("net", "other.test")).toBe(false);
+    expect(granted("files")).toBe(false);
+    expect(granted("files", "/d/x")).toBe(false);
+    expect(granted("notifications")).toBe(false);
+    expect(capabilities().map((g) => g.state)).toEqual(["allowed", "pending", "denied"]);
+  });
+
+  test("a status change re-renders a component that reads granted()", async () => {
+    const fake = fakeCaps([item("files", "/d/x", "pending")]);
+    useCaps(fake.transport);
+    const { granted } = await import("./index.tsx");
+    const Reader = () => h("p", {}, granted("files", "/d/x") ? "reading" : "waiting");
+    const root = mountInto(h(Reader, {}));
+    expect(root.textContent).toBe("waiting");
+    fake.set([item("files", "/d/x", "allowed")]);
+    await tick();
+    expect(root.textContent).toBe("reading");
+    fake.set([item("files", "/d/x", "denied")]);
+    await tick();
+    expect(root.textContent).toBe("waiting");
+  });
+
+  test("capabilities() follows the transport it is given", async () => {
+    const first = fakeCaps([item("net", "a.test", "allowed")]);
+    useCaps(first.transport);
+    const { granted, capabilities } = await import("./index.tsx");
+    expect(granted("net", "a.test")).toBe(true);
+    const second = fakeCaps([item("net", "b.test", "pending")]);
+    useCaps(second.transport);
+    expect(granted("net", "a.test")).toBe(false);
+    expect(capabilities().map((g) => g.item)).toEqual(["b.test"]);
+    second.set([item("net", "b.test", "allowed")]);
+    expect(granted("net", "b.test")).toBe(true);
+  });
+
+  test("without the runtime, capabilities() and granted() throw", async () => {
+    delete (globalThis as { __magic?: unknown }).__magic;
+    const { granted, capabilities } = await import("./index.tsx");
+    expect(() => capabilities()).toThrow("not available");
+    expect(() => granted("net")).toThrow("not available");
   });
 });

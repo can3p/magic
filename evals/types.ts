@@ -1,6 +1,6 @@
 // Shared shapes of the eval harness: what an eval is, what a driver does, what a record holds.
 import type { Page } from "playwright";
-import type { StoredDoc, ToolInputs, ToolName } from "../core/contracts.ts";
+import type { AppGrants, AuditEntry, GrantItem, StoredDoc, ToolInputs, ToolName } from "../core/contracts.ts";
 
 export type Tokens = { input: number; output: number; cacheRead: number; cacheCreation: number };
 
@@ -52,6 +52,8 @@ export type DriverEnv = {
   model: string;
   mcp: McpConn;
   evalId: string;
+  /** What the eval's `setup` made: fixture URLs and files, by name. */
+  vars: Record<string, string>;
 };
 
 export type Driver = {
@@ -79,8 +81,25 @@ export type EvalCtx = {
   userData(app: string, collection?: string): Promise<StoredDoc[]>;
   /** Write one document into a collection through the page, as the app's own code would. */
   putDoc(app: string, collection: string, id: string, doc: unknown): Promise<void>;
-  /** Errors the app's page reported (uncaught, load, render), from app_logs. */
+  /** Errors the final app reports on a fresh load (uncaught, load, render), from app_logs: it reloads the app. */
   pageErrors(app: string): Promise<string[]>;
+  /** What the eval's `setup` made: fixture URLs and files, by name. */
+  vars: Record<string, string>;
+  /** The eval's scratch directory (also where `setup` puts its files). */
+  workDir: string;
+  /** Every grant sheet the core showed, in order; the eval's host allowed each item. */
+  sheets: { app: string; items: GrantItem[] }[];
+  /** The app's requested items and their state, as the Apps × Grants window lists them. */
+  grants(app: string): Promise<AppGrants | undefined>;
+  /** The app's audit entries, newest first (the broker's log; agents cannot read it, the eval host can). */
+  audit(app: string): Promise<AuditEntry[]>;
+};
+
+/** Fixtures an eval starts before its first turn. */
+export type EvalWorld = {
+  /** Named values; `{{name}}` in a prompt is replaced by the value. */
+  vars: Record<string, string>;
+  stop?(): void | Promise<void>;
 };
 
 export type CheckResult = { ok: boolean; notes: string[] };
@@ -88,8 +107,10 @@ export type CheckResult = { ok: boolean; notes: string[] };
 export type EvalDef = {
   id: string;
   title: string;
-  /** One per turn, same conversation. */
+  /** One per turn, same conversation. `{{name}}` is replaced by the `setup` variable of that name. */
   prompts: string[];
+  /** Starts fixtures (servers, files in `workDir`); stopped after the run. */
+  setup?(w: { workDir: string }): Promise<EvalWorld>;
   /** Runs after each turn, before the next prompt (the trip eval seeds its data here). */
   afterTurn?(ctx: EvalCtx, index: number): Promise<void>;
   check(ctx: EvalCtx): Promise<CheckResult>;

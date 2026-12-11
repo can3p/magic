@@ -19,6 +19,8 @@ export type RuntimeNote =
 
 /** The runtime's messages the hub does not handle itself: user data, which the core's ops route. */
 export type DataMessage = Extract<RuntimeToCore, { t: "data.sync" | "data.write" }>;
+/** Capability calls, which the core's broker handles. */
+export type CapMessage = Extract<RuntimeToCore, { t: "cap.call" | "cap.unsub" }>;
 
 /** How a request to a runtime ended: its reply, or why there is none. */
 export type Reply<T> = { ok: true; reply: T } | { ok: false; why: "none" | "timeout" | "closed" };
@@ -36,13 +38,19 @@ const MAX_TEXT = 4000;
 
 export class Hub {
   private apps = new Map<string, AppState>();
-  private pending = new Map<number, (text: string) => void>();
+  private pending = new Map<number, { name: string; sock: Sock; done: (text: string) => void }>();
   private requests = new Map<number, { name: string; sock: Sock; done: (r: Reply<Replying>) => void }>();
   private nextId = 1;
   /** Called when an app gains its first or loses its last connection. */
   onOpenChange: (name: string, open: boolean) => void = () => {};
   /** Called with each `data.sync` and `data.write`, and the connection they came from. */
   onData: (name: string, sock: Sock | undefined, m: DataMessage) => void = () => {};
+  /** Called with each `cap.call` and `cap.unsub` that came from a connection. */
+  onCap: (name: string, sock: Sock, m: CapMessage) => void = () => {};
+  /** Called with each `hello` that came from a connection. */
+  onHello: (name: string, sock: Sock) => void = () => {};
+  /** Called when one of the app's connections closes. */
+  onClose: (name: string, sock: Sock) => void = () => {};
 
   constructor(private snapshotTimeoutMs = 5000) {}
 
@@ -73,6 +81,7 @@ export class Hub {
       this.requests.delete(id);
       r.done({ ok: false, why: "closed" });
     }
+    this.onClose(name, sock);
     if (a.socks.size === 0) this.onOpenChange(name, false);
   }
 
@@ -133,11 +142,18 @@ export class Hub {
       case "data.write":
         this.onData(name, sock, m);
         break;
+      case "hello":
+        if (sock) this.onHello(name, sock);
+        break;
+      case "cap.call":
+      case "cap.unsub":
+        if (sock) this.onCap(name, sock, m);
+        break;
       case "snapshot": {
-        const done = this.pending.get(m.id);
-        if (done) {
+        const p = this.pending.get(m.id);
+        if (p && p.name === name && (sock === undefined || p.sock === sock)) {
           this.pending.delete(m.id);
-          done(String(m.text));
+          p.done(String(m.text));
         }
         break;
       }
@@ -207,7 +223,7 @@ export class Hub {
     this.apps.delete(name);
   }
 
-  /** Ask the app's newest runtime for a snapshot; undefined when none answers in time. */
+  /** Ask the app's newest runtime for a snapshot (only its reply counts); undefined when none answers in time. */
   snapshot(name: string): Promise<string | undefined> {
     const socks = [...(this.apps.get(name)?.socks ?? [])];
     const sock = socks[socks.length - 1];
@@ -218,9 +234,13 @@ export class Hub {
         this.pending.delete(id);
         resolve(undefined);
       }, this.snapshotTimeoutMs);
-      this.pending.set(id, (text) => {
-        clearTimeout(timer);
-        resolve(text);
+      this.pending.set(id, {
+        name,
+        sock,
+        done: (text) => {
+          clearTimeout(timer);
+          resolve(text);
+        },
       });
       sock.send(JSON.stringify({ t: "snapshot", id } satisfies CoreToRuntime));
     });

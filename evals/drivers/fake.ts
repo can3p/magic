@@ -75,6 +75,73 @@ render(App);
 `;
 }
 
+const appJson = (name: string, capabilities: object) =>
+  JSON.stringify({ name, title: name, capabilities }, null, 2);
+
+/** Scenario 2: the headlines of a site, read live through `net`. */
+export const wrapSource = (
+  siteUrl: string,
+): string => `import { net, Page, render, Stack, Text, granted } from "magic";
+import { signal } from "@preact/signals";
+const posts = signal<{ title: string; points: string }[]>([]);
+const asked = { v: false };
+async function load() {
+  asked.v = true;
+  const doc = await net.html("${siteUrl}/");
+  posts.value = [...doc.querySelectorAll("article.post")].map((a) => ({
+    title: a.querySelector("a.title")?.textContent ?? "",
+    points: a.querySelector("span.points")?.textContent ?? "",
+  }));
+}
+function App() {
+  if (granted("net") && !asked.v) load();
+  return <Page title="Fixture News"><Stack>{posts.value.map((p) => <Text>{p.title + " (" + p.points + ")"}</Text>)}</Stack></Page>;
+}
+render(App);
+`;
+
+/** Scenario 4: figures over the linked `results` table. */
+export const exploreSource = (): string => `import { Page, query, render, Stack, Text } from "magic";
+const total = query<{ n: number; avg: number }>("SELECT COUNT(*) AS n, AVG(score) AS avg FROM results");
+const byModel = query<{ model: string; avg: number }>("SELECT model, AVG(score) AS avg FROM results GROUP BY model ORDER BY model");
+function App() {
+  const t = total.value[0] as { n: number; avg: number } | undefined;
+  return (
+    <Page title="Results">
+      <Stack>
+        <Text>{t && t.n !== undefined ? "Runs: " + t.n + " Average: " + Number(t.avg).toFixed(4) : "loading"}</Text>
+        {byModel.value.map((m) => <Text>{m.model + ": " + Number(m.avg).toFixed(4)}</Text>)}
+      </Stack>
+    </Page>
+  );
+}
+render(App);
+`;
+
+/** A keyless API app: three cities, one request each. */
+export const weatherSource = (
+  apiUrl: string,
+  cities: string[],
+): string => `import { granted, net, Page, render, Stack, Text } from "magic";
+import { signal } from "@preact/signals";
+const lines = signal<string[]>([]);
+const asked = { v: false };
+async function load() {
+  asked.v = true;
+  lines.value = await Promise.all(${JSON.stringify(cities)}.map(async (c) => {
+    const f = await net.json<{ city: string; current: { tempC: number; condition: string } }>("${apiUrl}/forecast?city=" + c);
+    return f.city + ": " + f.current.tempC + " C, " + f.current.condition;
+  }));
+}
+function App() {
+  if (granted("net") && !asked.v) load();
+  return <Page title="Weather"><Stack>{lines.value.map((l) => <Text>{l}</Text>)}</Stack></Page>;
+}
+render(App);
+`;
+
+export const CITIES = ["Amsterdam", "Lisbon", "Oslo"];
+
 export const fakeDriver: DriverFactory = (env) => ({
   name: "fake",
   async turn(prompt, index): Promise<TurnRecord> {
@@ -93,6 +160,36 @@ export const fakeDriver: DriverFactory = (env) => ({
         name: "pomodoro",
         title: "Pomodoro",
         files: [{ path: "main.tsx", content: POMODORO }],
+      });
+    } else if (env.evalId === "wrap-site") {
+      await call("app_create", {
+        name: "news",
+        title: "News",
+        files: [{ path: "main.tsx", content: wrapSource(env.vars.siteUrl ?? "") }],
+      });
+      // The request is the manifest; the user's sheet answer comes from the eval host.
+      await call("app_write", {
+        name: "news",
+        files: [{ path: "app.json", content: appJson("news", { net: [env.vars.siteHost] }) }],
+      });
+    } else if (env.evalId === "explore-results") {
+      if (index === 0) {
+        await call("app_create", {
+          name: "explorer",
+          title: "Explorer",
+          data: [env.vars.results],
+          files: [{ path: "main.tsx", content: exploreSource() }],
+        });
+      } else await call("app_snapshot", { name: "explorer" });
+    } else if (env.evalId === "weather") {
+      await call("app_create", {
+        name: "weather",
+        title: "Weather",
+        files: [{ path: "main.tsx", content: weatherSource(env.vars.apiUrl ?? "", CITIES) }],
+      });
+      await call("app_write", {
+        name: "weather",
+        files: [{ path: "app.json", content: appJson("weather", { net: [env.vars.apiHost] }) }],
       });
     } else if (index === 0) {
       await call("app_create", {

@@ -2,12 +2,15 @@
 // tests call it with a happy-dom window and a fake WebSocket.
 
 import {
+  CapError,
   CHECKS_FILE,
   type CoreToRuntime,
   type ErrorSource,
   EVAL_MAX_CHARS,
+  type GrantStatus,
   type LogLevel,
   type PageError,
+  RUNTIME_KEY_PARAM,
   RUNTIME_WS_PATH,
   type RuntimeGlobal,
   type RuntimeToCore,
@@ -15,6 +18,7 @@ import {
   type StoredDoc,
   VERSION_PARAM,
 } from "../core/contracts.ts";
+import { makeLiveCaps, makeShadowCaps, type ShadowCaps } from "./caps.ts";
 import { type CheckPage, runChecks } from "./checks.ts";
 import { makeForkData, makeLiveData } from "./data.ts";
 import { recordDrafts, restoreDrafts } from "./drafts.ts";
@@ -67,6 +71,19 @@ function describeError(e: unknown): { message: string; stack?: string } {
 const LOAD_FAILURE =
   /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Failed to resolve module specifier|Unable to resolve module|does not provide an export named/i;
 
+/** The warning for a CSP block: what was blocked, and the Magic way to reach it. */
+export function cspHint(directive: string, blocked: string): string {
+  const what = `Magic's sandbox blocked ${blocked || "a request"} (${directive || "CSP"}).`;
+  if (
+    directive.startsWith("connect-src") ||
+    directive.startsWith("img-src") ||
+    directive.startsWith("default-src")
+  ) {
+    return `${what} Apps reach other hosts only through capabilities: request the host in app.json ("capabilities": { "net": ["host[:port]"] }) and use net from "magic" (net.json, net.fetch, net.image); see magic://sdk.`;
+  }
+  return `${what} Only the app's own files and "magic", "preact", "preact/hooks" and "@preact/signals" load; see magic://sdk.`;
+}
+
 // ───────────────────────────── Connection ─────────────────────────────
 
 export type SocketLike = {
@@ -85,6 +102,8 @@ export type Connection = {
   onMessage: ((msg: CoreToRuntime) => void) | null;
   /** Called after each (re)connect, after hello went out. */
   onOpen: (() => void) | null;
+  /** Called when an open socket closes. */
+  onClose: (() => void) | null;
 };
 
 /**
@@ -107,6 +126,7 @@ export function connect(opts: {
   const conn: Connection = {
     onMessage: null,
     onOpen: null,
+    onClose: null,
     send(msg) {
       const data = JSON.stringify(msg);
       if (open && sock) {
@@ -146,6 +166,7 @@ export function connect(opts: {
       if (sock !== s) return;
       open = false;
       sock = null;
+      conn.onClose?.();
       retry();
     };
   };
@@ -246,7 +267,14 @@ export type ShadowPage = CheckPage & { importModule(url: string): Promise<unknow
  */
 export type ShadowHost = {
   /** Copies of the parent's `magic:state:` localStorage entries and user data. */
-  fork(): { state: Record<string, string>; data: { seq: number; docs: StoredDoc[] } };
+  fork(): {
+    state: Record<string, string>;
+    data: { seq: number; docs: StoredDoc[] };
+    /** The parent's grants as of the fork. */
+    grants: GrantStatus[];
+  };
+  /** Capability calls of the shadow of version `v`: the parent sends them flagged `shadow`. */
+  caps(v: string): ShadowCaps;
   error(v: string, e: PageError): void;
   ready(v: string, page: ShadowPage): void;
 };
@@ -268,6 +296,38 @@ export type Env = {
   /** How long the parent waits for a shadow's ready. */
   shadowReadyMs?: number;
 };
+
+export const KEY_PARAM = RUNTIME_KEY_PARAM;
+const KEY_STORE = "magic:key";
+
+/**
+ * The runtime key the core put in the window URL's fragment: kept in sessionStorage (it survives reloads
+ * and `/?v=` navigations, which drop the fragment) and taken off the address. Undefined without one.
+ */
+function takeKey(win: Window): string | undefined {
+  const hash = new URLSearchParams(win.location.hash.slice(1));
+  const fresh = hash.get(KEY_PARAM);
+  if (fresh) {
+    hash.delete(KEY_PARAM);
+    const rest = hash.toString();
+    win.history.replaceState(
+      win.history.state,
+      "",
+      `${win.location.pathname}${win.location.search}${rest ? `#${rest}` : ""}`,
+    );
+    try {
+      win.sessionStorage.setItem(KEY_STORE, fresh);
+    } catch {
+      // storage refused: this load still connects
+    }
+    return fresh;
+  }
+  try {
+    return win.sessionStorage.getItem(KEY_STORE) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const sleepWith = (st: Env["setTimeout"]) => (ms: number) => new Promise<void>((r) => void st(r, ms));
 
@@ -294,6 +354,7 @@ export function install(env: Env): Connection {
     conn = {
       onMessage: null,
       onOpen: null,
+      onClose: null,
       send(msg) {
         if (msg.t === "error") {
           host?.error(rev ?? "", {
@@ -306,14 +367,16 @@ export function install(env: Env): Connection {
     };
   } else {
     const proto = win.location.protocol === "https:" ? "wss" : "ws";
+    const key = takeKey(win);
     conn = connect({
-      url: `${proto}://${win.location.host}${RUNTIME_WS_PATH}`,
+      url: `${proto}://${win.location.host}${RUNTIME_WS_PATH}${key ? `?${KEY_PARAM}=${encodeURIComponent(key)}` : ""}`,
       ...(rev ? { rev } : {}),
       WebSocket: env.WebSocket,
       setTimeout: env.setTimeout,
     });
   }
   const live = isShadow ? undefined : makeLiveData(conn.send);
+  const liveCaps = isShadow ? undefined : makeLiveCaps({ send: conn.send, setTimeout: env.setTimeout });
 
   let readySent = false;
   const page: ShadowPage = { win, doc: win.document, importModule };
@@ -325,8 +388,11 @@ export function install(env: Env): Connection {
   // After a core restart the new core has not seen ready, and the data feed must resume.
   conn.onOpen = () => {
     live?.sync();
+    liveCaps?.onOpen();
     if (readySent) sendReady();
   };
+
+  conn.onClose = () => liveCaps?.onClose();
 
   const reportError = (error: unknown, source: ErrorSource) => {
     const { message, stack } = describeError(error);
@@ -385,6 +451,17 @@ export function install(env: Env): Connection {
     });
   });
 
+  // The sandbox's CSP blocked something: say how to reach it the Magic way (agents read this in app_logs).
+  const cspSeen = new Set<string>();
+  win.addEventListener("securitypolicyviolation", (ev: Event) => {
+    const e = ev as Event & { blockedURI?: string; effectiveDirective?: string; violatedDirective?: string };
+    const directive = e.effectiveDirective || e.violatedDirective || "";
+    const what = `${directive} ${e.blockedURI ?? ""}`;
+    if (cspSeen.has(what)) return;
+    cspSeen.add(what);
+    conn.send({ t: "log", level: "warn", text: cspHint(directive, e.blockedURI ?? ""), ts: Date.now() });
+  });
+
   // Everything the runtime itself starts is made above or through `gen.originals`; what app code starts
   // from here on is stopped at the next swap.
   const gen = track(win);
@@ -397,6 +474,7 @@ export function install(env: Env): Connection {
     data: isShadow
       ? makeForkData(fork?.data ?? { seq: 0, docs: [] })
       : (live as NonNullable<typeof live>).transport,
+    caps: liveCaps ? liveCaps.transport : makeShadowCaps(host?.caps(rev ?? ""), fork?.grants ?? []),
     shadow: isShadow,
     onDispose: (fn) => void disposers.push(fn),
   };
@@ -493,7 +571,14 @@ export function install(env: Env): Connection {
   };
 
   // ───── try (parent side of a shadow) ─────
-  type Entry = { errors: PageError[]; page?: ShadowPage; ready: Promise<void>; markReady(): void };
+  type Entry = {
+    errors: PageError[];
+    page?: ShadowPage;
+    ready: Promise<void>;
+    markReady(): void;
+    /** The shadow's open streams, closed when it is removed. */
+    streams: Set<{ close(): void }>;
+  };
   const shadows = new Map<string, Entry>();
   if (!isShadow) {
     const parentHost: ShadowHost = {
@@ -507,7 +592,27 @@ export function install(env: Env): Connection {
         } catch {
           // no storage: the shadow starts empty
         }
-        return { state: stateCopy, data: magic.data.current() };
+        return { state: stateCopy, data: magic.data.current(), grants: magic.caps.status() };
+      },
+      caps(v) {
+        const via = (liveCaps as NonNullable<typeof liveCaps>).shadowTransport;
+        const entry = shadows.get(v);
+        const gone = () => Promise.reject(new CapError("failed", "the shadow is gone"));
+        return {
+          call: (d, m, a) => (shadows.get(v) ? via.call(d, m, a) : gone()),
+          subscribe(d, m, a, onEvent, onEnd) {
+            if (!entry || shadows.get(v) !== entry) return { ready: gone(), close() {} };
+            const s = via.subscribe(d, m, a, onEvent, onEnd);
+            entry.streams.add(s);
+            return {
+              ready: s.ready,
+              close() {
+                entry.streams.delete(s);
+                s.close();
+              },
+            };
+          },
+        };
       },
       error: (v, e) => void shadows.get(v)?.errors.push(e),
       ready(v, p) {
@@ -528,6 +633,7 @@ export function install(env: Env): Connection {
         markReady = r;
       }),
       markReady: () => markReady(),
+      streams: new Set(),
     };
     shadows.set(v, entry);
     const doc = win.document;
@@ -570,6 +676,8 @@ export function install(env: Env): Connection {
     } finally {
       frame.remove();
       shadows.delete(v);
+      for (const s of [...entry.streams]) s.close();
+      entry.streams.clear();
     }
     const errors = entry.errors;
     conn.send({
@@ -584,7 +692,7 @@ export function install(env: Env): Connection {
 
   if (!isShadow) {
     conn.onMessage = (msg) => {
-      if (live?.onMessage(msg)) return;
+      if (live?.onMessage(msg) || liveCaps?.onMessage(msg)) return;
       switch (msg.t) {
         case "try":
           void tryCandidate(msg.id, msg.v, msg.checks);

@@ -35,6 +35,8 @@ export type Paths = {
   libDir: string;
   /** Deleted apps are moved here ({@link trashName}). Default `~/.Trash`. */
   trashDir: string;
+  /** `<dataDir>/grants.db`: the user's grant decisions and the audit log (machine-local, never travels). */
+  grants: string;
 };
 
 /** An app's machine-local data (its `user.db`), keyed by the app's id so a reused name starts empty. */
@@ -66,6 +68,7 @@ export function paths(
     token: `${dataDir}/core.token`,
     libDir: env[ENV.libDir] ?? `${import.meta.dir}/../sdk/dist`,
     trashDir: env[ENV.trashDir] ?? `${home}/.Trash`,
+    grants: `${dataDir}/grants.db`,
   };
 }
 
@@ -90,6 +93,8 @@ export type AppJson = {
   entry?: string;
   /** Initial window size in points; the user's later size and position live in the registry. */
   window?: { width?: number; height?: number; minWidth?: number; minHeight?: number };
+  /** What the app asks to reach outside its sandbox. A request, never a grant ({@link Capabilities}). */
+  capabilities?: Capabilities;
 };
 
 export const DEFAULT_ENTRY = "main.tsx";
@@ -158,6 +163,177 @@ export type DatasetJson = {
   recipe?: string;
 };
 
+// ───────────────────────────── Capabilities ─────────────────────────────
+// An app reaches outside its sandbox only through capabilities. `app.json` declares requests (portable);
+// each driver turns its key into grant items, which the user allows or denies in Magic's own UI (host
+// only); the core's broker checks every call against (granted ∩ requested) and audits it.
+// docs/architecture.md "Capabilities" has the life of a call and of a grant; core/drivers/README.md the
+// driver recipe.
+
+/** Drivers built so far. A new driver adds its key here and a `core/drivers/<key>/`. */
+export const DRIVER_KEYS = ["net", "files", "notifications"] as const;
+export type DriverKey = (typeof DRIVER_KEYS)[number];
+
+/** A `files` request: one file or directory (a directory covers its subtree). */
+export type FilesRequest = {
+  /** Absolute, or starting with `~/`. */
+  path: string;
+  /** Default `read`. */
+  access?: "read" | "write";
+  /** May the app watch it for changes? Default false. */
+  watch?: boolean;
+  /**
+   * A linked source: the file (CSV, JSON, SQLite or Parquet) appears in `query()` as a table of this
+   * name ({@link TABLE_NAME}), reloaded when it changes if `watch` is set, else loaded once.
+   */
+  as?: string;
+};
+
+/** `app.json` `capabilities`. Unknown keys are refused by the static checks. */
+export type Capabilities = {
+  /** Hosts, `host` or `host:port`, lowercase. https for remote hosts; http only for loopback and `.local`. */
+  net?: string[];
+  files?: FilesRequest[];
+  notifications?: boolean;
+};
+
+/**
+ * The unit a user allows or denies. `item` is stable within its driver and is what grants are keyed by
+ * (net: `host[:port]`; files: `<access>[+watch]:<absolute path>`, e.g.
+ * `read+watch:/Users/me/work/results.parquet`; notifications: `notifications`).
+ */
+export type GrantItem = {
+  driver: DriverKey;
+  item: string;
+  /** What the sheet says, e.g. "Reach api.example.com" or "Read and watch ~/work/results.parquet". */
+  text: string;
+  /** Needs Touch ID (or the login password) to allow: every `files` item. */
+  sensitive: boolean;
+};
+export type GrantRef = Pick<GrantItem, "driver" | "item">;
+export const grantKey = (g: GrantRef): string => `${g.driver}:${g.item}`;
+
+/** No decision yet is `pending`; a revoke sets `denied`. */
+export type GrantState = "allowed" | "denied" | "pending";
+
+/** One requested item of an app and the user's decision on it. */
+export type GrantStatus = GrantItem & {
+  state: GrantState;
+  /** ISO time of the decision. */
+  at?: string;
+  /** Was the allow confirmed with Touch ID or the password? */
+  touchId?: boolean;
+};
+
+/** An app's requested items, as the Apps × Grants window lists them. Granted-but-no-longer-requested items are not listed. */
+export type AppGrants = { name: string; id: string; title: string; items: GrantStatus[] };
+
+/** What the broker records for each call. */
+export type AuditEntry = {
+  seq: number;
+  ts: number;
+  app: string;
+  appId: string;
+  driver: DriverKey;
+  method: string;
+  /** The item that covered the call, if one did. */
+  item?: string;
+  outcome: "ok" | "denied" | "error" | "suppressed";
+  /** Written by the driver: method and URL without its query, a path, a notification title. */
+  summary: string;
+  bytes?: number;
+};
+/** Audit entries older than this are dropped. */
+export const AUDIT_KEEP_DAYS = 90;
+
+/** How long `grant_request` waits for the user's answer. */
+export const GRANT_TIMEOUT_MS = 120000;
+
+/** Why a capability call failed. */
+export type CapErrorCode =
+  | "not-granted" // no allowed item covers the call
+  | "invalid" // bad arguments, unknown driver or method
+  | "refused" // never allowed, granted or not (an app port, `~/Library`)
+  | "limit" // size, rate or concurrency limit
+  | "failed"; // the driver ran and failed (network error, file missing)
+
+/** `net` limits, per app. */
+export const NET_LIMITS = { maxBytes: 10_000_000, timeoutMs: 30000, concurrent: 6, redirects: 5 } as const;
+/** `files` limits. */
+export const FILES_LIMITS = {
+  maxReadBytes: 50_000_000,
+  maxWriteBytes: 10_000_000,
+  watchDebounceMs: 200,
+} as const;
+/** `notifications` limits, per app. */
+export const NOTIFY_LIMITS = { title: 100, body: 500, perMinute: 5 } as const;
+
+/** Binary payloads in capability values are `{ base64 }`. */
+export type Bytes = { base64: string };
+
+/**
+ * Each driver method's args and result on the wire (`cap.call` args → `cap.result` value). The core
+ * driver parses exactly these; the SDK wrapper sends exactly these.
+ */
+export type CapMethods = {
+  net: {
+    /** `as` default `text`: body is a string; `json`: parsed; `bytes`: {@link Bytes}. */
+    fetch: {
+      args: {
+        url: string;
+        method?: string;
+        headers?: Record<string, string>;
+        body?: string | Bytes;
+        as?: "text" | "json" | "bytes";
+      };
+      result: { status: number; url: string; headers: Record<string, string>; body: Json };
+    };
+    /** Opens the default browser (core event `open.url`); `write`, so a shadow never does. */
+    open: { args: { url: string }; result: null };
+  };
+  files: {
+    read: { args: { path: string; as?: "text" | "bytes" }; result: string | Bytes };
+    stat: { args: { path: string }; result: FileStat };
+    list: { args: { path: string }; result: FileEntry[] };
+    /** Streaming: the first answer is the stat; each event a {@link FileEvent}. */
+    watch: { args: { path: string }; result: FileStat };
+    write: { args: { path: string; content: string | Bytes }; result: null };
+  };
+  notifications: {
+    notify: { args: { title: string; body?: string }; result: null };
+  };
+};
+/** The method names of {@link CapMethods}, so a test can hold each driver to them. */
+export const CAP_METHOD_NAMES: { [K in DriverKey]: (keyof CapMethods[K])[] } = {
+  net: ["fetch", "open"],
+  files: ["read", "stat", "list", "watch", "write"],
+  notifications: ["notify"],
+};
+/** Paths in `files` args and results are absolute (`~/` accepted in args). */
+export type FileStat = { path: string; size: number; mtime: number; dir: boolean };
+export type FileEntry = { name: string; size: number; mtime: number; dir: boolean };
+export type FileEvent = { path: string; kind: "change" | "delete" };
+
+/**
+ * The Content-Security-Policy on every response from an app's port. It confines reach, not code: app
+ * code is untrusted anyway, so `unsafe-eval` (app_eval) adds nothing, while `connect-src` keeps the page
+ * from reaching any other host or another app's port. The only way out is the broker.
+ */
+export function cspFor(port: number): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' '${HARDEN_SCRIPT_HASH}' '${IMPORT_MAP_HASH}' 'unsafe-eval' 'wasm-unsafe-eval'`,
+    `connect-src 'self' ws://127.0.0.1:${port}`,
+    "img-src 'self' data: blob:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    "frame-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+
 // ───────────────────────────── Serving ─────────────────────────────
 
 /** Ports apps are given, kept per app in the registry so its origin (and storage) stays the same. */
@@ -185,6 +361,8 @@ export const LIB_PREFIX = "/lib/";
 export const RUNTIME_PREFIX = "/__magic/";
 /** WebSocket for {@link RuntimeToCore}/{@link CoreToRuntime}. Accepted only with `Origin: appOrigin(port)`. */
 export const RUNTIME_WS_PATH = "/__magic/ws";
+/** The runtime key: in the window URL's fragment (`#magic-key=`), then on the WebSocket URL (`?magic-key=`). */
+export const RUNTIME_KEY_PARAM = "magic-key";
 
 /**
  * Files in the lib dir ({@link ENV.libDir}), built by `sdk/build.ts` with shared chunks so there is one
@@ -203,19 +381,66 @@ export const LIB_FILES = {
   },
 } as const;
 
+/** The import map every app page carries inline, allowed by the CSP by its hash (as is {@link HARDEN_SCRIPT}). */
+export const IMPORT_MAP = JSON.stringify({
+  imports: Object.fromEntries(
+    Object.entries(LIB_FILES.imports).map(([spec, file]) => [spec, `${LIB_PREFIX}${file}`]),
+  ),
+});
+/**
+ * `sha256-<base64>` of {@link IMPORT_MAP}, written out so this file stays free of node APIs (the runtime
+ * and SDK bundle it). `contracts.test.ts` recomputes it: change both with LIB_FILES.
+ */
+export const IMPORT_MAP_HASH = "sha256-/fwCRXcJllB7zEAjjBLTj8NeMUhhfa114Q27AorN7F8=";
+
+/**
+ * The script that removes WebRTC (RTCPeerConnection and kin: a two-way channel through a TURN server that
+ * the CSP does not govern) from an app's windows. It runs twice in the top frame, idempotently: as the
+ * host's preload, and as the first element of every HTML document an app port serves (the core puts it
+ * first in `<head>`; {@link cspFor} allows it by {@link HARDEN_SCRIPT_HASH}). Each API becomes a frozen
+ * `undefined` on the window.
+ *
+ * A frame the page creates synchronously (the initial about:blank window of an iframe, frame or object)
+ * gets no served document, so the script also hooks the DOM insertion paths (Node, ParentNode/ChildNode
+ * methods, innerHTML/outerHTML, insertAdjacentHTML, document.write, Range.insertNode): after the original
+ * runs, every child window of the node's document is stripped and gets the same hooks (so its methods
+ * cannot be borrowed to add an unstripped frame). The contentWindow/contentDocument getters strip before
+ * returning, and a capturing `load` listener on the document (registered first, so it runs before the
+ * page's) strips frames before an about:blank frame's synchronous load event reaches page code. A marker
+ * property on each window keeps it idempotent; cross-origin windows throw and are skipped.
+ *
+ * blob: and data: frames need nothing more: frame-src 'self' refuses them. srcdoc frames inherit the
+ * page's CSP, which refuses their inline scripts; a srcdoc document that loads a script from the app's
+ * own origin is not covered here.
+ */
+export const HARDEN_SCRIPT =
+  '(function(){var N=["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate"],M="__magicHardened",G=["contentWindow","contentDocument"],P=["before","after","replaceWith"],' +
+  'C={Node:["appendChild","insertBefore","replaceChild"],Element:["append","prepend","before","after","replaceWith","replaceChildren","insertAdjacentElement","insertAdjacentHTML","setHTMLUnsafe"],CharacterData:P,DocumentType:P,Document:["append","prepend","replaceChildren","write","writeln"],HTMLDocument:["write","writeln"],DocumentFragment:["append","prepend","replaceChildren"],ShadowRoot:["setHTMLUnsafe"],Range:["insertNode","surroundContents"]},' +
+  'S={Element:["innerHTML","outerHTML"],ShadowRoot:["innerHTML"]},F={HTMLIFrameElement:G,HTMLFrameElement:G,HTMLObjectElement:G};' +
+  "function strip(w){for(var i=0;i<N.length;i++){try{delete w[N[i]];}catch(e){}try{Object.defineProperty(w,N[i],{value:undefined,writable:false,configurable:false,enumerable:false});}catch(e){}}}" +
+  "function harden(w){try{if(!w||w[M])return;strip(w);Object.defineProperty(w,M,{value:true});hook(w);sweep(w.document);}catch(e){}}" +
+  "function sweep(d){try{var v=d&&d.defaultView;if(v)for(var i=0;i<v.length;i++)harden(v[i]);}catch(e){}}" +
+  "function docOf(x){try{if(x&&x.startContainer)x=x.startContainer;return x&&(x.nodeType===9?x:x.ownerDocument);}catch(e){}}" +
+  "function each(w,t,f){for(var c in t){var p=w[c]&&w[c].prototype;for(var i=0;p&&i<t[c].length;i++){var d=Object.getOwnPropertyDescriptor(p,t[c][i]);if(d)f(p,t[c][i],d);}}}" +
+  "function hook(w){" +
+  'each(w,C,function(p,n,d){var o=d.value;if(typeof o!=="function")return;d.value=function(){try{return o.apply(this,arguments);}finally{sweep(docOf(this));}};Object.defineProperty(p,n,d);});' +
+  "each(w,S,function(p,n,d){var o=d.set;if(!o)return;d.set=function(x){try{o.call(this,x);}finally{sweep(docOf(this));}};Object.defineProperty(p,n,d);});" +
+  "each(w,F,function(p,n,d){var o=d.get;if(!o)return;d.get=function(){var r=o.call(this);harden(r&&r.nodeType===9?r.defaultView:r);return r;};Object.defineProperty(p,n,d);});" +
+  'try{w.document.addEventListener("load",function(e){sweep(docOf(e.target));},true);}catch(e){}}' +
+  "harden(window);})();";
+/** `sha256-<base64>` of {@link HARDEN_SCRIPT}; `contracts.test.ts` recomputes it: change both together. */
+export const HARDEN_SCRIPT_HASH = "sha256-haRPrZctL17T66CZc46MvVjPBdMMyIXm1fxON5gIFGA=";
+
 /**
  * `GET /` on an app's port returns this page (the app has no index.html of its own). The runtime runs
- * before the entry module, so it can catch the entry's load errors.
+ * before the entry module, so it can catch the entry's load errors; {@link HARDEN_SCRIPT} runs before both.
  */
 export function indexHtml(app: AppJson, v?: string): string {
-  const imports = Object.fromEntries(
-    Object.entries(LIB_FILES.imports).map(([spec, file]) => [spec, `${LIB_PREFIX}${file}`]),
-  );
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html>
-<html><head><meta charset="utf-8"><title>${esc(app.title)}</title>
+<html><head><script>${HARDEN_SCRIPT}</script><meta charset="utf-8"><title>${esc(app.title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script type="importmap">${JSON.stringify({ imports })}</script>
+<script type="importmap">${IMPORT_MAP}</script>
 <script src="${LIB_PREFIX}${LIB_FILES.runtime}"></script>
 </head><body><script type="module" src="/${esc(app.entry ?? DEFAULT_ENTRY)}${v ? `?${VERSION_PARAM}=${encodeURIComponent(v)}` : ""}"></script></body></html>
 `;
@@ -251,7 +476,7 @@ export type AppSummary = {
   title: string;
   description?: string;
   port: number;
-  /** `appOrigin(port) + "/"` */
+  /** `windowUrl(port)`: the app's page with `#magic-key=<runtime key>` (the host opens it; never log it) */
   url: string;
   /** Initial size from app.json; `frame`, when set, wins. */
   window: { width: number; height: number; minWidth?: number; minHeight?: number };
@@ -261,6 +486,8 @@ export type AppSummary = {
   /** Short sha of the app's HEAD. */
   rev: string;
   pins: Pins;
+  /** Counts of the app's requested grant items by state (absent: it requests none). */
+  grants?: Record<GrantState, number>;
 };
 
 // ───────────────────────────── Host ↔ core IPC ─────────────────────────────
@@ -281,6 +508,24 @@ export type HostMethods = {
   "app.delete": { params: { name: string }; result: null };
   /** The user's answer to a {@link CoreEvent} `confirm`. */
   "confirm.answer": { params: { id: number; ok: boolean }; result: null };
+  /**
+   * The user's answers to a `grant.request`, from the grant sheet. Only items of that request count.
+   * An allow of a sensitive item without `touchId: true`, or a decision that isn't a boolean, leaves the
+   * item pending. Items with no decision stay pending.
+   */
+  "grant.answer": {
+    params: { id: number; decisions: (GrantRef & { allow: boolean; touchId?: boolean })[] };
+    result: null;
+  };
+  /** Every app with requested items, for the Apps × Grants window. */
+  "grants.list": { params: Record<string, never>; result: AppGrants[] };
+  /**
+   * Change one item from the Apps × Grants window: `allowed` (every item needs `touchId: true` here),
+   * `denied` (a revoke: ends its streams at once) or `pending` (forget the decision).
+   */
+  "grant.set": { params: GrantRef & { app: string; state: GrantState; touchId?: boolean }; result: null };
+  /** Audit entries, newest first, optionally of one app, before `before` (a seq). Default limit 100. */
+  "audit.list": { params: { app?: string; before?: number; limit?: number }; result: AuditEntry[] };
 };
 
 /** How long the core waits for a `confirm.answer`; no answer is a no. */
@@ -308,7 +553,24 @@ export type CoreEvent =
    */
   | { event: "confirm"; id: number; title: string; message: string; action: string }
   /** The app is gone: remove its stub and hotkey, clear its partition's storage where possible. */
-  | { event: "app.deleted"; name: string; id: string };
+  | { event: "app.deleted"; name: string; id: string }
+  /**
+   * Show the grant sheet over the app's window (centered on screen if the app has no window): one row per item, Allow / Deny,
+   * Touch ID before allowing a sensitive one. Answered with `grant.answer` (same id). A newer request
+   * for the same app replaces an unanswered one.
+   */
+  | {
+      event: "grant.request";
+      id: number;
+      app: { name: string; id: string; title: string };
+      items: GrantItem[];
+    }
+  /** Grants changed (an answer, a set, an app.json change): the Apps × Grants window re-reads. */
+  | { event: "grants.changed"; name: string }
+  /** A native notification from an app (granted `notifications`); clicking it opens the app. */
+  | { event: "notify"; name: string; title: string; body: string }
+  /** Open `url` in the default browser (`net.open`, for a granted host only). */
+  | { event: "open.url"; name: string; url: string };
 
 export type CoreToHost = CoreResponse | CoreEvent;
 
@@ -354,6 +616,13 @@ export type RuntimeToCore =
   | { t: "data.sync"; since: number }
   /** Write user data. All ops apply or none; answered by `data.ack` or `data.reject` with the same id. */
   | { t: "data.write"; id: number; ops: DataOp[] }
+  /**
+   * Call a capability; answered by `cap.result` with the same id. `shadow`: sent by a live page on
+   * behalf of its shadow, whose `write` methods are answered `null` without effect. Streaming methods
+   * (`files.watch`) answer with a `sub` and then push `cap.event`s until `cap.unsub` or `cap.end`.
+   */
+  | { t: "cap.call"; id: number; driver: string; method: string; args: Json; shadow?: boolean }
+  | { t: "cap.unsub"; sub: number }
   /** console.* calls; args are stringified and each cut to 2000 chars. */
   | { t: "log"; level: LogLevel; text: string; ts: number }
   /** Uncaught errors, unhandled rejections, module load failures, render errors from the SDK's boundary. */
@@ -394,6 +663,40 @@ export type DataTransport = {
   write(ops: DataOp[]): Promise<void>;
 };
 
+/**
+ * The SDK's view of capabilities, provided by the runtime on `__magic.caps`. In a shadow, calls go
+ * through the parent page flagged `shadow`. Not a trust boundary: the core checks every call.
+ */
+export type CapTransport = {
+  /** Rejects with a {@link CapError}. */
+  call(driver: DriverKey, method: string, args: Json): Promise<Json>;
+  /** A streaming method: `ready` resolves with the first answer; `onEvent` gets each `cap.event`. */
+  subscribe(
+    driver: DriverKey,
+    method: string,
+    args: Json,
+    onEvent: (data: Json) => void,
+    onEnd?: (reason: string) => void,
+  ): { ready: Promise<Json>; close(): void };
+  /** The app's requested items and their states, as last sent by `cap.changed`. */
+  status(): GrantStatus[];
+  onStatus(fn: (grants: GrantStatus[]) => void): () => void;
+};
+
+/**
+ * What a failed capability call rejects with, in the page. The runtime and the SDK are separate bundles,
+ * so test `e.name === "CapError"` and `e.code`, not `instanceof`.
+ */
+export class CapError extends Error {
+  override name = "CapError";
+  constructor(
+    readonly code: CapErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 // ───────────────────────────── Checks ─────────────────────────────
 
 /**
@@ -424,6 +727,7 @@ export type RuntimeGlobal = {
   reportError(error: unknown, source: ErrorSource): void;
   state: { get(key: string): unknown; set(key: string, value: unknown): void };
   data: DataTransport;
+  caps: CapTransport;
   /** True in a shadow page. */
   shadow: boolean;
   /**
@@ -457,6 +761,13 @@ export type CoreToRuntime =
   | { t: "data.snapshot"; seq: number; docs: StoredDoc[] }
   | { t: "data.ack"; id: number; seq: number }
   | { t: "data.reject"; id: number; error: string }
+  | { t: "cap.result"; id: number; ok: true; value: Json; sub?: number }
+  | { t: "cap.result"; id: number; ok: false; code: CapErrorCode; error: string }
+  | { t: "cap.event"; sub: number; data: Json }
+  /** A stream ended (revoked, the file vanished, the driver failed). */
+  | { t: "cap.end"; sub: number; reason: string }
+  /** The app's requested items and their states; sent after `hello` and on every change. */
+  | { t: "cap.changed"; grants: GrantStatus[] }
   /** Send a {@link SNAPSHOT_FORMAT} text of the page. */
   | { t: "snapshot"; id: number };
 
@@ -527,17 +838,29 @@ export type WriteError = {
   line?: number;
   column?: number;
   /**
-   * "transpile", "patch", "path" and "dataset" are static: nothing was tried. The others come from the
+   * "transpile", "patch", "path", "dataset" and "manifest" (app.json, its capabilities) are static:
+   * nothing was tried. The others come from the
    * shadow ("check": a check failed; "timeout": the shadow didn't answer) or the reloaded page.
    */
-  kind: "transpile" | "patch" | "path" | "dataset" | "check" | "timeout" | ErrorSource;
+  kind: "transpile" | "patch" | "path" | "dataset" | "manifest" | "check" | "timeout" | ErrorSource;
   message: string;
 };
 
 export type ToolInputs = {
   app_list: Record<string, never>;
-  /** Creates the directory, app.json and files (a hello-world main.tsx if none), commits, opens it. */
-  app_create: { name: string; title: string; description?: string; files?: FileWrite[]; open?: boolean };
+  /**
+   * Creates the directory, app.json and files (a hello-world main.tsx if none), commits, opens it.
+   * `data`: files the agent made for the app to explore; each becomes a read + watch `files` request
+   * linked as a table named after the file (`results.parquet` → `results`).
+   */
+  app_create: {
+    name: string;
+    title: string;
+    description?: string;
+    files?: FileWrite[];
+    open?: boolean;
+    data?: string[];
+  };
   /** Without paths: the file list. With paths: those files' contents. */
   app_read: { name: string; paths?: string[] };
   /**
@@ -562,6 +885,8 @@ export type ToolInputs = {
   app_eval: { name: string; js: string };
   /** Asks the user to confirm in Magic's own dialog; moves the app and its data to the Trash. */
   app_delete: { name: string };
+  /** Asks the user (grant sheet) about the app's pending items and waits up to GRANT_TIMEOUT_MS. */
+  grant_request: { name: string };
 };
 
 /** The result of anything that reloads or opens an app. */
@@ -580,6 +905,8 @@ export type ChangeResult = LoadResult & {
   /** Was the change tried in a shadow (a window showed the app)? false: static checks only. */
   verified: boolean;
   checks: CheckResult[];
+  /** Present when the app requests items the user hasn't allowed. */
+  grants?: { pending: GrantItem[]; denied: GrantItem[] };
 };
 
 export type LogEntry = { seq: number; ts: number; level: LogLevel; text: string };
@@ -599,6 +926,8 @@ export type ToolResults = {
   app_eval: { open: boolean; ok: boolean; value?: string; error?: string };
   /** false: the user declined, or didn't answer in time. */
   app_delete: { deleted: boolean };
+  /** Every requested item with its state after the answer. `asked`: false when nothing was pending. */
+  grant_request: { asked: boolean; items: GrantStatus[] };
 };
 
 export type ToolName = keyof ToolInputs;
@@ -632,7 +961,17 @@ export const TOOLS: Record<ToolName, { description: string; inputSchema: JsonSch
       "Build a new desktop app on the user's Mac and open its window; use it whenever the user asks for an app or tool. Preact + TSX, see magic://sdk. Returns errors and a text snapshot.",
     inputSchema: {
       type: "object",
-      properties: { name, title: str(), description: str(), files, open: { type: "boolean" } },
+      properties: {
+        name,
+        title: str(),
+        description: str(),
+        files,
+        open: { type: "boolean" },
+        data: {
+          type: "array",
+          items: str("Absolute path of a file to explore (CSV, JSON, SQLite, Parquet)"),
+        },
+      },
       required: ["name", "title"],
     },
   },
@@ -704,6 +1043,11 @@ export const TOOLS: Record<ToolName, { description: string; inputSchema: JsonSch
   app_delete: {
     description:
       "Delete an app. The user must confirm in Magic; the app and its data go to the Trash. Only when the user asks.",
+    inputSchema: { type: "object", properties: { name }, required: ["name"] },
+  },
+  grant_request: {
+    description:
+      "Ask the user to allow the capabilities in the app's app.json that are still pending, and wait for the answer. You can't approve them yourself.",
     inputSchema: { type: "object", properties: { name }, required: ["name"] },
   },
 };

@@ -9,6 +9,8 @@ export type CoreClientOptions = {
   /** Arguments, e.g. `[coreEntry]`. */
   args: string[];
   env: Record<string, string | undefined>;
+  /** Working directory of the core; the host passes a folder in the bundle so no stray bunfig.toml applies. */
+  cwd?: string;
   onEvent: (event: CoreEvent) => void;
   /** The core died and was started again; state it held (open apps) must be asked for again. */
   onRestart?: () => void;
@@ -33,6 +35,7 @@ type Child = ReturnType<typeof spawnChild>;
 function spawnChild(o: CoreClientOptions) {
   return Bun.spawn([o.command, ...o.args], {
     env: o.env as Record<string, string>,
+    cwd: o.cwd,
     stdin: "pipe",
     stdout: "pipe",
     stderr: "inherit",

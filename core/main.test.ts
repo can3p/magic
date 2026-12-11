@@ -54,6 +54,18 @@ test("bun core/main.ts prints ready first, answers apps.list and exits 0 on shut
       proc.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
       expect(await next()).toMatchObject({ id, error: { message: expect.stringContaining("no app named") } });
     }
+    // The grant requests are wired: lists answer, malformed decisions are errors.
+    for (const [id, method, params, want] of [
+      [7, "grants.list", {}, { id: 7, result: [] }],
+      [8, "audit.list", {}, { id: 8, result: [] }],
+      [9, "grant.answer", { id: "1", decisions: [] }, { id: 9, error: { message: expect.any(String) } }],
+      [10, "grant.answer", { id: 1, decisions: [] }, { id: 10, result: null }],
+      [11, "grant.set", { app: "nope", driver: "net", item: "a", state: "allowed" }, { id: 11, error: {} }],
+      [12, "audit.list", { limit: -1 }, { id: 12, error: {} }],
+    ] as const) {
+      proc.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+      expect(await next()).toMatchObject(want);
+    }
     proc.stdin.write(`${JSON.stringify({ id: 3, method: "shutdown", params: {} })}\n`);
     expect(await next()).toEqual({ id: 3, result: null });
     expect(await proc.exited).toBe(0);

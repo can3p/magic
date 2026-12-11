@@ -16,6 +16,7 @@ import {
   startSql,
   syncCollectionTable,
 } from "./hub.ts";
+import { startLinked } from "./linked.ts";
 import { csvTable, jsonTable, sqliteTable, type Table } from "./rows.ts";
 import { assertReadOnly } from "./scan.ts";
 import { loadSql } from "./sql.ts";
@@ -224,6 +225,7 @@ const MAX_CACHED_QUERIES = 100;
 /**
  * Rows of one read-only SELECT (or WITH) over the datasets loaded with dataset() and over every collection,
  * where a collection is the table `<name>(id TEXT PRIMARY KEY, doc TEXT)` (use `json_extract(doc, '$.field')`).
+ * Linked sources (`as` in app.json) are tables too. If one cannot load, the rows are `[{ error }]` naming it.
  * The signal re-runs when a table it reads changes; it is `[]` until SQLite and the datasets it names have loaded.
  */
 export function query<Row = Record<string, unknown>>(
@@ -233,21 +235,27 @@ export function query<Row = Record<string, unknown>>(
   const { words } = assertReadOnly(sql);
   const h = getHub();
   startSql(h);
+  startLinked(h);
   const key = `${sql}\0${JSON.stringify(params ?? null)}`;
   const hit = h.queries.get(key);
   if (hit) return hit as ReadonlySignal<Row[]>;
   const rows = computed((): Row[] => {
     h.catalog.value;
-    if (!h.sqlReady.value) return [];
+    if (!h.sqlReady.value || !h.linkedReady.value) return [];
+    const broken: string[] = [];
     for (const w of new Set(words)) {
       const d = h.dsets.get(w);
       if (d) {
         if (d.version.value === undefined) return [];
+        const e = d.error.value;
+        if (e) broken.push(e);
         continue;
       }
       const c = h.cols.get(w);
       if (c) syncCollectionTable(h, c, (raw) => readDoc(c, raw));
     }
+    // A linked source that cannot load (not granted, unreadable) answers with one row saying so.
+    if (broken.length) return broken.map((error) => ({ error })) as Row[];
     return runQuery(h, sql, params) as Row[];
   });
   if (h.queries.size >= MAX_CACHED_QUERIES) h.queries.delete(h.queries.keys().next().value as string);

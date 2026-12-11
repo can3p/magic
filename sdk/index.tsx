@@ -9,8 +9,10 @@ import { CSS, STYLE_ID } from "./style.ts";
 export { computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 export type { ComponentChildren, ComponentType } from "preact";
 export { useEffect, useRef, useState } from "preact/hooks";
-export type { CheckContext, Checks } from "../core/contracts.ts";
+export type { CheckContext, Checks, GrantState, GrantStatus } from "../core/contracts.ts";
+export { capabilities, files, granted, net, notify } from "./caps/index.ts";
 export * from "./data/index.ts";
+export { Map as MapView, type MapMarker, type MapProps } from "./map/index.ts";
 export { store } from "./store.ts";
 export type { ButtonVariant, SelectOption } from "./ui.tsx";
 export {

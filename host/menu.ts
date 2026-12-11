@@ -9,6 +9,7 @@ export type MenuItem =
 export const ACTION = {
   launcher: "launcher",
   connect: "connect-agent",
+  permissions: "permissions",
   update: "check-update",
   restart: "restart-to-update",
   quit: "quit",
@@ -23,7 +24,7 @@ export const parseOpenAction = (a: string): string | undefined =>
 
 export type MenuState = { apps: AppSummary[]; update: UpdateState };
 
-/** The menu bar menu: version, updates, launcher, one item per app with its open state, one Delete… per app, connect an agent, quit. */
+/** The menu bar menu: version, updates, launcher, one item per app with its open state, one Delete… per app, Permissions…, connect an agent, quit. */
 export function buildMenu(state: MenuState): MenuItem[] {
   const view = updateView(state.update);
   const items: MenuItem[] = [
@@ -56,7 +57,8 @@ export function buildMenu(state: MenuState): MenuItem[] {
       items.push({ type: "normal", label: `Delete ${a.title}…`, action: deleteAction(a.name) });
     }
   }
-  items.push({ type: "divider" }, { type: "normal", label: "Connect an agent…", action: ACTION.connect });
+  items.push({ type: "divider" }, { type: "normal", label: "Permissions…", action: ACTION.permissions });
+  items.push({ type: "normal", label: "Connect an agent…", action: ACTION.connect });
   items.push({ type: "divider" }, { type: "normal", label: "Quit Magic", action: ACTION.quit });
   return items;
 }
@@ -81,6 +83,7 @@ export function buildApplicationMenu(update: UpdateState): AppMenu {
         { label: "About Magic", action: ACTION.about },
         { type: "separator" },
         check,
+        { label: "Permissions…", action: ACTION.permissions },
         { label: "Connect an agent…", action: ACTION.connect },
         { label: "Open Launcher", action: ACTION.launcher },
         { type: "separator" },

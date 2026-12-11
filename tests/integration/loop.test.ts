@@ -241,7 +241,14 @@ describe("isolation and closed apps", () => {
     const wsOutcome = await a.evaluate(
       (origin) =>
         new Promise<string>((resolve) => {
-          const ws = new WebSocket(`${origin.replace("http", "ws")}/__magic/ws`);
+          // The CSP blocks it: WebKit throws at once, Chromium fails the connection; the server also refuses.
+          let ws: WebSocket;
+          try {
+            ws = new WebSocket(`${origin.replace("http", "ws")}/__magic/ws`);
+          } catch {
+            resolve("refused");
+            return;
+          }
           ws.onopen = () => resolve("open");
           ws.onerror = () => resolve("refused");
           ws.onclose = () => resolve("refused");

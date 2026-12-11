@@ -3,8 +3,10 @@
 What runs inside an app window. `index.ts` is bundled by `sdk/build.ts` into `lib/runtime.js` (a classic
 script loaded before the entry module) and calls `install` from `runtime.ts`:
 
-- `runtime.ts`: the WebSocket to `/__magic/ws` (hello with the `?v=`, reconnect with backoff, a bounded
-  queue while down), console forwarding, error capture (`load`, `window`, `promise`, `render`), `ready`
+- `runtime.ts`: the WebSocket to `/__magic/ws?magic-key=<key>` (the runtime key from the window URL's
+  fragment, kept in sessionStorage across reloads and stripped from the address; hello with the `?v=`, reconnect with backoff, a bounded
+  queue while down), console forwarding, error capture (`load`, `window`, `promise`, `render`), a warning per CSP block
+  that names the capability way (`cspHint`, for agents reading `app_logs`), `ready`
   after load plus two animation frames, and `globalThis.__magic` (`RuntimeGlobal`: `reportError`, `state`
   in `localStorage` under `magic:state:<key>`, `data`, `shadow`, `onDispose`). It handles the core's messages:
   - `reload` goes to `/?v=<rev>`; `snapshot` answers the page text; `eval` runs `js` as a function body

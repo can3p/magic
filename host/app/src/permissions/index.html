@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Permissions</title>
+    <style>
+      body { font: 14px -apple-system, system-ui, sans-serif; margin: 0; padding: 20px; color: #222; background: #fafafa; }
+      h1 { font-size: 20px; margin: 0 0 16px; }
+      section.app { padding: 14px 0; border-top: 1px solid #ddd; }
+      h2 { font-size: 15px; margin: 0 0 8px; }
+      .row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+      .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      .state { color: #666; font-size: 12px; min-width: 130px; }
+      .state.allowed { color: #2a7; }
+      .state.denied { color: #c33; }
+      .msg { color: #c33; font-size: 12px; }
+      button { font: inherit; padding: 2px 10px; }
+      details { margin-top: 8px; font-size: 12px; color: #666; }
+      table { border-collapse: collapse; width: 100%; }
+      td { padding: 2px 6px 2px 0; vertical-align: top; }
+      td.time { white-space: nowrap; }
+      td.summary { overflow-wrap: anywhere; }
+      #empty { color: #666; }
+      @media (prefers-color-scheme: dark) { body { color: #eee; background: #222; } section.app { border-color: #444; } .state, details { color: #aaa; } }
+    </style>
+  </head>
+  <body>
+    <h1>Permissions</h1>
+    <div id="msg" class="msg"></div>
+    <p id="empty" hidden>No app asks for anything yet.</p>
+    <div id="apps"></div>
+    <script>
+      const base = location.pathname.replace(/\/$/, "");
+      const root = document.getElementById("apps");
+      const LABEL = { allow: "Allow", revoke: "Revoke", forget: "Forget" };
+      async function act(app, row, action) {
+        const r = await fetch(base + "/act", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ app, driver: row.driver, item: row.item, action }),
+        });
+        const res = await r.json();
+        document.getElementById("msg").textContent =
+          res.done ? "" : res.reason === "touch-id" ? "Not allowed: Touch ID or your password was not confirmed." : "That did not change.";
+      }
+      function render(model) {
+        document.getElementById("empty").hidden = model.apps.length > 0;
+        root.replaceChildren(
+          ...model.apps.map((a) => {
+            const sec = document.createElement("section");
+            sec.className = "app";
+            sec.id = "app-" + a.name;
+            sec.dataset.app = a.name;
+            const h = document.createElement("h2");
+            h.textContent = a.title;
+            sec.append(h);
+            for (const r of a.rows) {
+              const el = document.createElement("div");
+              el.className = "row";
+              el.dataset.key = r.key;
+              const text = document.createElement("div");
+              text.className = "text";
+              text.textContent = r.text;
+              const state = document.createElement("div");
+              state.className = "state " + r.state;
+              state.textContent = r.label;
+              el.append(text, state);
+              for (const action of r.actions) {
+                const b = document.createElement("button");
+                b.textContent = LABEL[action];
+                b.dataset.action = action;
+                b.onclick = () => act(a.name, r, action);
+                el.append(b);
+              }
+              sec.append(el);
+            }
+            const d = document.createElement("details");
+            const s = document.createElement("summary");
+            s.textContent = "Recent activity (" + a.audit.length + ")";
+            const t = document.createElement("table");
+            for (const e of a.audit) {
+              const tr = document.createElement("tr");
+              for (const [cls, v] of [
+                ["time", new Date(e.ts).toLocaleString()],
+                ["method", e.driver + "." + e.method],
+                ["summary", e.summary],
+                ["outcome", e.outcome],
+              ]) {
+                const td = document.createElement("td");
+                td.className = cls;
+                td.textContent = v;
+                tr.append(td);
+              }
+              t.append(tr);
+            }
+            d.append(s, t);
+            if (opened.has(a.name)) d.open = true;
+            d.ontoggle = () => (d.open ? opened.add(a.name) : opened.delete(a.name));
+            sec.append(d);
+            return sec;
+          }),
+        );
+        if (model.focusSeq !== seq) {
+          seq = model.focusSeq;
+          if (model.focus) document.getElementById("app-" + model.focus)?.scrollIntoView();
+        }
+      }
+      const opened = new Set();
+      let seq = -1;
+      let rev;
+      // Long poll: the host answers when it has re-read after a grants.changed / apps.changed.
+      async function refresh() {
+        for (;;) {
+          try {
+            const r = await fetch(base + "/model" + (rev === undefined ? "" : "?since=" + rev));
+            const model = await r.json();
+            rev = model.rev;
+            render(model);
+          } catch {
+            await new Promise((r) => setTimeout(r, 2000));
+          }
+        }
+      }
+      refresh();
+    </script>
+  </body>
+</html>
