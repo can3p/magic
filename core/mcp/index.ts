@@ -89,7 +89,19 @@ function renderChange(r: ChangeResult): string {
           `checks: ${r.checks.length - failed.length}/${r.checks.length} passed`,
           ...failed.map((c) => `- ${c.name}: ${c.message ?? "failed"}`),
         ];
-  return [head, ...checks, renderLoad(r)].join("\n");
+  const grants: string[] = [];
+  if (r.grants?.pending.length)
+    grants.push(
+      `capabilities pending (the user must allow them; call grant_request): ${r.grants.pending.map((g) => g.text).join("; ")}`,
+    );
+  if (r.grants?.denied.length)
+    grants.push(`capabilities denied by the user: ${r.grants.denied.map((g) => g.text).join("; ")}`);
+  return [head, ...checks, ...grants, renderLoad(r)].join("\n");
+}
+
+function renderGrants(r: ToolResults["grant_request"]): string {
+  const head = r.asked ? "asked the user; their answer:" : "nothing pending: the user was not asked";
+  return [head, ...r.items.map((g) => `- ${g.state}: ${g.text} (${g.driver} ${g.item})`)].join("\n");
 }
 
 const RENDER: { [K in ToolName]: (r: ToolResults[K]) => string } = {
@@ -109,8 +121,7 @@ const RENDER: { [K in ToolName]: (r: ToolResults[K]) => string } = {
     r.entries.map((e) => `${e.rev} ${new Date(e.ts).toISOString().slice(0, 16)} ${e.message}`).join("\n"),
   app_eval: (r) => (!r.open ? "not open" : r.ok ? (r.value ?? "undefined") : `error: ${r.error}`),
   app_delete: (r) => (r.deleted ? "deleted (moved to the Trash)" : "not deleted: the user declined"),
-  // Task B renders this properly.
-  grant_request: (r) => JSON.stringify(r),
+  grant_request: renderGrants,
 };
 
 type ToolReply = {

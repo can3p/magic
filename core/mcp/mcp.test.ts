@@ -52,7 +52,28 @@ function fakeOps(): CoreOps & { calls: unknown[] } {
     app_history: unused,
     app_eval: unused,
     app_delete: unused,
-    grant_request: unused,
+    grant_request: async (i) => {
+      calls.push(i);
+      return {
+        asked: true,
+        items: [
+          {
+            driver: "net",
+            item: "api.example.com",
+            text: "Reach api.example.com",
+            sensitive: false,
+            state: "allowed",
+          },
+          {
+            driver: "notifications",
+            item: "notifications",
+            text: "Notify",
+            sensitive: false,
+            state: "pending",
+          },
+        ],
+      };
+    },
   };
 }
 
@@ -129,6 +150,31 @@ describe("bridge", () => {
       expect((l.content as { text: string }[])[0]?.text).toBe("pomo — Pomodoro (open, abc123)");
       const w = await c.callTool({ name: "app_write", arguments: { name: "pomo" } });
       expect((w.content as { text: string }[])[0]?.text).toContain("errors:\n- [render] main.tsx:3:4 bad");
+    } finally {
+      await c.close();
+    }
+  });
+
+  test("grant_request and a change's pending grants render one line per item", async () => {
+    const ops = fakeOps();
+    ops.app_revert = async () => ({
+      ...load,
+      grants: {
+        pending: [{ driver: "net", item: "a.test", text: "Reach a.test", sensitive: false }],
+        denied: [{ driver: "net", item: "b.test", text: "Reach b.test", sensitive: false }],
+      },
+    });
+    await start(ops);
+    const c = await client();
+    try {
+      const g = await c.callTool({ name: "grant_request", arguments: { name: "pomo" } });
+      expect((g.content as { text: string }[])[0]?.text).toBe(
+        "asked the user; their answer:\n- allowed: Reach api.example.com (net api.example.com)\n- pending: Notify (notifications notifications)",
+      );
+      const r = await c.callTool({ name: "app_revert", arguments: { name: "pomo", rev: "HEAD~1" } });
+      const text = (r.content as { text: string }[])[0]?.text ?? "";
+      expect(text).toContain("pending (the user must allow them; call grant_request): Reach a.test");
+      expect(text).toContain("denied by the user: Reach b.test");
     } finally {
       await c.close();
     }

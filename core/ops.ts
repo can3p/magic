@@ -3,8 +3,12 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { cp, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { Broker } from "./broker.ts";
 import {
+  type AppGrants,
+  type AppJson,
   type AppSummary,
+  type AuditEntry,
   appDataDir,
   appOrigin,
   CHECKS_FILE,
@@ -16,7 +20,13 @@ import {
   DEFAULT_PINS,
   DEFAULT_WINDOW,
   EVAL_MAX_CHARS,
+  type FilesRequest,
   type Frame,
+  GRANT_TIMEOUT_MS,
+  type GrantItem,
+  type GrantState,
+  type GrantStatus,
+  grantKey,
   isAppName,
   isAppPath,
   type LoadResult,
@@ -33,6 +43,9 @@ import {
   type WriteError,
 } from "./contracts.ts";
 import { checkDatasets as realCheckDatasets } from "./datasets.ts";
+import type { Driver, DriverEnv } from "./drivers/driver.ts";
+import { DRIVERS } from "./drivers/index.ts";
+import { GrantStore } from "./grants.ts";
 import { type DataMessage, Hub, type RuntimeNote, type Sock } from "./hub.ts";
 import { loadRegistry, saveRegistry } from "./registry.ts";
 import { type AppServer, startAppServer } from "./serve.ts";
@@ -57,6 +70,10 @@ export type OpsDeps = {
   checkDatasets?: DatasetCheck;
   /** Moves a folder (the trash move; falls back to copy and remove across devices). Default fs rename. */
   rename?: (from: string, to: string) => Promise<void>;
+  /** Capability drivers by key. Default `DRIVERS` (core/drivers/index.ts). */
+  drivers?: Partial<Record<string, Driver>>;
+  /** How long grant_request waits for the user. Default GRANT_TIMEOUT_MS. */
+  grantTimeoutMs?: number;
 };
 
 export type Core = CoreOps & {
@@ -71,7 +88,48 @@ export type Core = CoreOps & {
   deleteApp(name: string): Promise<void>;
   /** Host `confirm.answer`: the user's answer to a `confirm` event. Unknown or late ids are ignored. */
   answerConfirm(id: number, ok: boolean): void;
+  /**
+   * Host `grant.answer`: the grant sheet's decisions. Throws on a malformed request; a request id the
+   * core never sent (or already answered), an item not in that request, a decision that isn't a boolean
+   * and a sensitive allow without `touchId: true` change nothing.
+   */
+  answerGrant(params: unknown): void;
+  /** Host `grant.set`, from the Apps × Grants window. Throws on anything malformed or unknown. */
+  setGrant(params: unknown): Promise<void>;
+  /** Host `grants.list`. */
+  listGrants(): Promise<AppGrants[]>;
+  /** Host `audit.list`. Throws on malformed params. */
+  auditList(params: unknown): AuditEntry[];
 };
+
+/** The table name `app_create` gives a `data` file: `results.parquet` → `results`. */
+export function tableNameFor(path: string): string {
+  const base = path.split("/").pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  let n = (dot > 0 ? base.slice(0, dot) : base).toLowerCase().replace(/[^a-z0-9_]/g, "_");
+  if (!/^[a-z]/.test(n)) n = `t_${n}`;
+  return n.slice(0, 40);
+}
+
+/** `files` requests for `app_create`'s `data`: read and watch, linked as a table named after the file. */
+export function dataRequests(data: string[]): FilesRequest[] {
+  const used = new Set<string>();
+  return data.map((path) => {
+    const base = tableNameFor(path);
+    let as = base;
+    for (let n = 2; used.has(as); n++) as = `${base.slice(0, 40 - `_${n}`.length)}_${n}`;
+    used.add(as);
+    return { path, access: "read", watch: true, as };
+  });
+}
+
+const plainItem = ({ driver, item, text, sensitive }: GrantItem): GrantItem => ({
+  driver,
+  item,
+  text,
+  sensitive,
+});
+const GRANT_STATES: GrantState[] = ["allowed", "denied", "pending"];
 
 const HELLO = (title: string) =>
   `import { render } from "preact";\n\nrender(<h1>${title.replace(/[<>{}&]/g, "")}</h1>, document.body);\n`;
@@ -93,6 +151,23 @@ export function createOps(deps: OpsDeps): Core {
   const confirms = new Map<number, (ok: boolean) => void>();
   let confirmId = 0;
   let candidateSeq = 0;
+  const drivers: Partial<Record<string, Driver>> = deps.drivers ?? DRIVERS;
+  const grantTimeout = deps.grantTimeoutMs ?? GRANT_TIMEOUT_MS;
+  const env: DriverEnv = { home: process.env.HOME ?? "", paths };
+  /** Open from start() to stop(). */
+  let grantDb: GrantStore | undefined;
+  const grants = (): GrantStore => {
+    if (!grantDb) throw new Error("the core is not running");
+    return grantDb;
+  };
+  /** Each app's requested items: those of its committed app.json. */
+  const requested = new Map<string, GrantItem[]>();
+  /** Unanswered `grant.request`s by id; a newer one for the same app replaces an older one. */
+  const grantRequests = new Map<
+    number,
+    { name: string; appId: string; keys: Set<string>; waiters: (() => void)[] }
+  >();
+  let grantRequestId = 0;
 
   const save = () => saveRegistry(paths.registry, registry);
   const newEntry = (port: number): Registry["apps"][string] => ({
@@ -107,6 +182,14 @@ export function createOps(deps: OpsDeps): Core {
     const reg = registry.apps[name] as Registry["apps"][string];
     const json = await store.readAppJson(name);
     const w = json.window ?? {};
+    const st = status(name);
+    const counts =
+      st.length > 0
+        ? (Object.fromEntries(GRANT_STATES.map((g) => [g, st.filter((i) => i.state === g).length])) as Record<
+            GrantState,
+            number
+          >)
+        : undefined;
     return {
       name,
       id: reg.id,
@@ -124,6 +207,7 @@ export function createOps(deps: OpsDeps): Core {
       open: hub.isOpen(name),
       rev: shortRev(await store.head(name)),
       pins: reg.pins,
+      ...(counts && { grants: counts }),
     };
   }
 
@@ -333,7 +417,7 @@ export function createOps(deps: OpsDeps): Core {
       await store.restore(name, staged).catch(() => {});
       throw e;
     }
-    if (staged.appJsonChanged) await changed();
+    await afterCommit(name, staged.appJsonChanged);
     if (!hub.isOpen(name)) return { saved: true, verified, checks, rev, open: false, errors: [] };
     const entry = (await store.readAppJson(name)).entry ?? DEFAULT_ENTRY;
     const live = staged.appJsonChanged ? await reload(name, rev) : await swap(name, rev, entry);
@@ -370,7 +454,10 @@ export function createOps(deps: OpsDeps): Core {
         errors: outcome.errors,
       };
     }
-    return decide(name, outcome.staged, message, "write");
+    return (
+      (await manifestRejected(name, outcome.staged, "write")) ??
+      decide(name, outcome.staged, message, "write")
+    );
   }
 
   // ───────────────────────────── User data ─────────────────────────────
@@ -409,6 +496,162 @@ export function createOps(deps: OpsDeps): Core {
       if (m.t === "data.write") reply({ t: "data.reject", id: m.id, error: text });
       else hub.log(name, "warn", `user data unavailable: ${text}`);
     }
+  };
+
+  // ───────────────────────────── Grants ─────────────────────────────
+
+  /** The grant items an app.json requests, and its manifest errors (unknown keys, bad requests). */
+  function itemsOf(json: unknown): { items: GrantItem[]; errors: WriteError[] } {
+    const items = new Map<string, GrantItem>();
+    const errors: WriteError[] = [];
+    const bad = (message: string) => errors.push({ path: "app.json", kind: "manifest", message });
+    const caps = (json as { capabilities?: unknown } | null)?.capabilities;
+    if (caps === undefined) return { items: [], errors };
+    if (!caps || typeof caps !== "object" || Array.isArray(caps)) {
+      bad("capabilities must be an object");
+      return { items: [], errors };
+    }
+    for (const [key, request] of Object.entries(caps)) {
+      const driver = Object.hasOwn(drivers, key) ? drivers[key] : undefined;
+      if (!driver) {
+        bad(`capabilities.${key}: no such capability (there are: ${Object.keys(drivers).join(", ")})`);
+        continue;
+      }
+      try {
+        for (const i of driver.items(request, env)) items.set(grantKey(i), plainItem(i));
+      } catch (e) {
+        bad(`capabilities.${key}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return { items: [...items.values()], errors };
+  }
+
+  /** Re-read the app's requested items from its committed app.json. */
+  async function refreshRequested(name: string): Promise<void> {
+    const { items, errors } = itemsOf(await store.readAppJson(name));
+    for (const e of errors) console.error(`app ${name}: ${e.message}`);
+    requested.set(name, items);
+  }
+
+  /** Every requested item of the app with the user's decision on it. */
+  function status(name: string): GrantStatus[] {
+    const reg = registry.apps[name];
+    const items = requested.get(name) ?? [];
+    if (!reg || items.length === 0) return [];
+    const decided = grantDb?.get(reg.id) ?? new Map();
+    return items.map((i) => {
+      const d = decided.get(grantKey(i));
+      return d ? { ...i, state: d.state, at: d.at, touchId: d.touchId } : { ...i, state: "pending" };
+    });
+  }
+
+  /** What a change result says about grants: present when anything is pending or denied. */
+  function grantsOf(name: string): Pick<ChangeResult, "grants"> {
+    const st = status(name);
+    const pending = st.filter((g) => g.state === "pending").map(plainItem);
+    const denied = st.filter((g) => g.state === "denied").map(plainItem);
+    return pending.length + denied.length > 0 ? { grants: { pending, denied } } : {};
+  }
+
+  /** After any change to an app's grants or requests: end what is no longer allowed, tell everyone. */
+  async function grantsChanged(name: string): Promise<void> {
+    broker.refresh(name);
+    hub.send(name, { t: "cap.changed", grants: status(name) });
+    emit({ event: "grants.changed", name });
+    await changed();
+  }
+
+  /**
+   * Emit a `grant.request` for the app's pending items, replacing an unanswered one for the app (whose
+   * waiters move to the new one). Returns its id, or undefined when nothing is pending.
+   */
+  async function ask(name: string, waiter?: () => void): Promise<number | undefined> {
+    const reg = registry.apps[name] as Registry["apps"][string];
+    const pending = status(name).filter((g) => g.state === "pending");
+    if (pending.length === 0) return undefined;
+    const waiters = waiter ? [waiter] : [];
+    for (const [id, r] of [...grantRequests])
+      if (r.appId === reg.id) {
+        waiters.push(...r.waiters);
+        grantRequests.delete(id);
+      }
+    const id = ++grantRequestId;
+    grantRequests.set(id, { name, appId: reg.id, keys: new Set(pending.map(grantKey)), waiters });
+    const title = (await store.readAppJson(name)).title;
+    emit({ event: "grant.request", id, app: { name, id: reg.id, title }, items: pending.map(plainItem) });
+    return id;
+  }
+
+  /** Drop an app's unanswered requests, releasing whoever waits on them. */
+  function dropRequests(appId: string): void {
+    for (const [id, r] of [...grantRequests])
+      if (r.appId === appId) {
+        grantRequests.delete(id);
+        for (const w of r.waiters) w();
+      }
+  }
+
+  /** After a commit: refresh the requested items; if app.json asks for new ones and a window shows the app, ask. */
+  async function afterCommit(name: string, appJsonChanged: boolean): Promise<void> {
+    if (!appJsonChanged) return;
+    const before = new Set((requested.get(name) ?? []).map(grantKey));
+    await refreshRequested(name);
+    await grantsChanged(name);
+    const fresh = status(name).some((g) => g.state === "pending" && !before.has(grantKey(g)));
+    if (fresh && hub.isOpen(name)) await ask(name);
+  }
+
+  /** The manifest check of a staged change: on errors the tree is put back and the change refused. */
+  async function manifestRejected(
+    name: string,
+    staged: Staged,
+    what: string,
+  ): Promise<ChangeResult | undefined> {
+    if (!staged.appJsonChanged) return undefined;
+    let json: unknown;
+    try {
+      json = JSON.parse((await store.read(name, "app.json")) ?? "");
+    } catch {
+      return undefined; // the static checks already refused it
+    }
+    const { errors } = itemsOf(json);
+    if (errors.length === 0) return undefined;
+    await store.restore(name, staged);
+    logRejected(name, what, errors);
+    return {
+      saved: false,
+      ...unverified,
+      rev: shortRev(await store.head(name)),
+      open: hub.isOpen(name),
+      errors,
+    };
+  }
+
+  const broker = new Broker({
+    drivers,
+    env,
+    appId: (name) => registry.apps[name]?.id,
+    status,
+    audit: (e) => grantDb?.audit(e),
+    emit,
+    log: (name, level, text) => hub.log(name, level, text),
+    send: (sock, msg) => hub.sendTo(sock, msg),
+  });
+  hub.onCap = (name, sock, m) => {
+    if (registry.apps[name]) broker.message(name, sock, m);
+  };
+  hub.onHello = (name, sock) => {
+    if (!registry.apps[name]) return;
+    try {
+      hub.sendTo(sock, { t: "cap.changed", grants: status(name) });
+    } catch {}
+  };
+  hub.onClose = (name, sock) => broker.disconnect(name, sock);
+
+  const str = (v: unknown): v is string => typeof v === "string";
+  const record = (v: unknown): Record<string, unknown> => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("params must be an object");
+    return v as Record<string, unknown>;
   };
 
   // ───────────────────────────── Deleting ─────────────────────────────
@@ -490,6 +733,7 @@ export function createOps(deps: OpsDeps): Core {
       hub.forget(name);
       userData.get(name)?.close();
       userData.delete(name);
+      broker.forget(name);
       try {
         await toTrash(name, { app: store.dir(name), data: appDataDir(paths, reg.id) });
       } catch (e) {
@@ -498,7 +742,11 @@ export function createOps(deps: OpsDeps): Core {
       }
       delete registry.apps[name];
       await save();
+      grants().dropApp(reg.id);
+      requested.delete(name);
+      dropRequests(reg.id);
       emit({ event: "app.deleted", name, id: reg.id });
+      emit({ event: "grants.changed", name });
       await changed();
       return true;
     });
@@ -518,19 +766,23 @@ export function createOps(deps: OpsDeps): Core {
         if (servers.has(name) || (await store.exists(name)))
           throw new ToolError(`app "${name}" already exists`);
         const files = input.files?.length ? input.files : [{ path: "main.tsx", content: HELLO(input.title) }];
-        await store.create(
-          {
-            name,
-            title: input.title,
-            ...(input.description !== undefined && { description: input.description }),
-          },
-          files,
-          `Create ${name}`,
-        );
+        const data = input.data ?? [];
+        if (!Array.isArray(data) || data.some((d) => typeof d !== "string" || d === ""))
+          throw new ToolError("data must be a list of file paths");
+        const appJson: AppJson = {
+          name,
+          title: input.title,
+          ...(input.description !== undefined && { description: input.description }),
+          ...(data.length > 0 && { capabilities: { files: dataRequests(data) } }),
+        };
+        const manifest = itemsOf(appJson).errors;
+        if (manifest.length > 0) throw new ToolError(manifest.map((e) => e.message).join("\n"));
+        await store.create(appJson, files, `Create ${name}`);
         const server = listen(name);
         servers.set(name, server);
         registry.apps[name] = newEntry(server.port);
         await save();
+        await refreshRequested(name);
         await changed();
         if (input.open === false)
           return {
@@ -539,8 +791,11 @@ export function createOps(deps: OpsDeps): Core {
             errors: [],
             saved: true,
             ...unverified,
+            ...grantsOf(name),
           };
-        return { saved: true, ...unverified, ...(await showWindow(name)) };
+        const shown = await showWindow(name);
+        if (shown.open) await ask(name);
+        return { saved: true, ...unverified, ...shown, ...grantsOf(name) };
       });
     },
 
@@ -560,7 +815,10 @@ export function createOps(deps: OpsDeps): Core {
 
     async app_write(input) {
       requireApp(input.name);
-      return locked(input.name, () => change(input.name, input, input.message?.trim() || "Update"));
+      return locked(input.name, async () => ({
+        ...(await change(input.name, input, input.message?.trim() || "Update")),
+        ...grantsOf(input.name),
+      }));
     },
 
     async app_snapshot(input) {
@@ -583,7 +841,10 @@ export function createOps(deps: OpsDeps): Core {
       requireApp(input.name);
       return locked(input.name, async () => {
         const { staged, message } = await store.stageRevert(input.name, input.rev);
-        return decide(input.name, staged, message, "revert");
+        const result =
+          (await manifestRejected(input.name, staged, "revert")) ??
+          (await decide(input.name, staged, message, "revert"));
+        return { ...result, ...grantsOf(input.name) };
       });
     },
 
@@ -612,9 +873,18 @@ export function createOps(deps: OpsDeps): Core {
         : { open: true, ok: false, error: String(m.error) };
     },
 
-    async grant_request() {
-      // Task B: the broker asks the host and waits.
-      throw new ToolError("grant_request is not implemented yet");
+    async grant_request(input) {
+      requireApp(input.name);
+      let answered: () => void = () => {};
+      const done = new Promise<void>((resolve) => {
+        answered = resolve;
+      });
+      const id = await ask(input.name, () => answered());
+      if (id === undefined) return { asked: false, items: status(input.name) };
+      const timer = setTimeout(answered, grantTimeout);
+      await done;
+      clearTimeout(timer);
+      return { asked: true, items: status(input.name) };
     },
 
     async app_delete(input) {
@@ -655,6 +925,82 @@ export function createOps(deps: OpsDeps): Core {
       confirms.get(id)?.(ok === true);
       confirms.delete(id);
     },
+    answerGrant(params) {
+      const p = record(params);
+      if (!Number.isInteger(p.id) || !Array.isArray(p.decisions))
+        throw new Error("grant.answer needs an integer id and a decisions array");
+      const r = grantRequests.get(p.id as number);
+      if (!r) return;
+      grantRequests.delete(p.id as number);
+      const release = () => {
+        for (const w of r.waiters) w();
+      };
+      if (registry.apps[r.name]?.id !== r.appId) return release();
+      const current = new Map(status(r.name).map((g) => [grantKey(g), g]));
+      let any = false;
+      for (const d of p.decisions as unknown[]) {
+        if (!d || typeof d !== "object") continue;
+        const { driver, item, allow, touchId } = d as Record<string, unknown>;
+        if (!str(driver) || !str(item) || typeof allow !== "boolean") continue;
+        const key = grantKey({ driver: driver as GrantItem["driver"], item });
+        const g = current.get(key);
+        if (!g || !r.keys.has(key)) continue;
+        if (allow && g.sensitive && touchId !== true) continue;
+        grants().set(r.appId, g, allow ? "allowed" : "denied", allow && touchId === true);
+        any = true;
+      }
+      if (any)
+        grantsChanged(r.name)
+          .catch((e) => console.error("grants.changed failed:", e))
+          .finally(release);
+      else release();
+    },
+    async setGrant(params) {
+      const p = record(params);
+      const { app, driver, item, state, touchId } = p;
+      if (!str(app) || !str(driver) || !str(item) || !GRANT_STATES.includes(state as GrantState))
+        throw new Error(
+          "grant.set needs app, driver and item strings and a state of allowed, denied or pending",
+        );
+      if (touchId !== undefined && typeof touchId !== "boolean") throw new Error("touchId must be a boolean");
+      requireApp(app);
+      const g = status(app).find(
+        (s) => grantKey(s) === grantKey({ driver: driver as GrantItem["driver"], item }),
+      );
+      if (!g) throw new Error(`${app} does not request ${driver}:${item}`);
+      if (state === "allowed" && g.sensitive && touchId !== true)
+        throw new Error(`allowing ${driver}:${item} needs Touch ID (touchId: true)`);
+      const reg = registry.apps[app] as Registry["apps"][string];
+      grants().set(reg.id, g, state as GrantState, state === "allowed" && touchId === true);
+      await grantsChanged(app);
+    },
+    async listGrants() {
+      const out: AppGrants[] = [];
+      for (const name of [...servers.keys()].sort()) {
+        const items = status(name);
+        if (items.length === 0) continue;
+        const reg = registry.apps[name] as Registry["apps"][string];
+        out.push({ name, id: reg.id, title: (await store.readAppJson(name)).title, items });
+      }
+      return out;
+    },
+    auditList(params) {
+      const p = record(params ?? {});
+      const { app, before, limit } = p;
+      if (app !== undefined && !str(app)) throw new Error("audit.list: app must be a string");
+      if (before !== undefined && !Number.isInteger(before))
+        throw new Error("audit.list: before must be an integer");
+      if (
+        limit !== undefined &&
+        (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 1000)
+      )
+        throw new Error("audit.list: limit must be an integer from 1 to 1000");
+      return grants().auditList({
+        ...(app !== undefined && { app }),
+        ...(before !== undefined && { before: before as number }),
+        ...(limit !== undefined && { limit: limit as number }),
+      });
+    },
     async setFrame(name, frame) {
       const reg = registry.apps[name];
       if (!reg) throw new Error(`no app named "${name}"`);
@@ -669,6 +1015,7 @@ export function createOps(deps: OpsDeps): Core {
             console.error(`app ${name} is gone from the apps dir; dropping it from the registry`);
             const { id } = registry.apps[name] as Registry["apps"][string];
             delete registry.apps[name];
+            grants().dropApp(id);
             await toTrash(name, { data: appDataDir(paths, id) }).catch((e) =>
               console.error(`could not move the data of ${name} to the Trash: ${(e as Error).message}`),
             );
@@ -697,6 +1044,7 @@ export function createOps(deps: OpsDeps): Core {
       await mkdir(paths.appsDir, { recursive: true });
       await mkdir(paths.dataDir, { recursive: true });
       registry = await loadRegistry(paths.registry);
+      grantDb = new GrantStore(paths.grants);
       await syncWithDisk();
       for (const [name, reg] of Object.entries(registry.apps)) {
         if (servers.has(name)) continue;
@@ -705,14 +1053,20 @@ export function createOps(deps: OpsDeps): Core {
         reg.port = server.port;
       }
       await save();
+      for (const name of servers.keys()) await refreshRequested(name);
     },
     async stop() {
+      for (const name of servers.keys()) broker.forget(name);
       for (const s of servers.values()) s.stop();
       servers.clear();
       for (const ud of userData.values()) ud.close();
       userData.clear();
       for (const answer of [...confirms.values()]) answer(false);
       confirms.clear();
+      for (const r of grantRequests.values()) for (const w of r.waiters) w();
+      grantRequests.clear();
+      grantDb?.close();
+      grantDb = undefined;
     },
   };
 }
