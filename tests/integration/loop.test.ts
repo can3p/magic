@@ -88,7 +88,7 @@ describe("create, write, revert", () => {
     expect(r.snapshot).not.toContain('heading "Pomodoro"');
     // The page really reloaded (our marker is gone) and now shows the new rev.
     expect(await page.evaluate(() => (globalThis as { marker?: number }).marker)).toBeUndefined();
-    expect(new URL(page.url()).searchParams.get("rev")).toBe(r.rev);
+    expect(new URL(page.url()).searchParams.get("v")).toBe(r.rev);
   });
 
   test("a transpile error saves nothing: saved false, same rev, same page", async () => {

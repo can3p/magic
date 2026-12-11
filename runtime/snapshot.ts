@@ -218,3 +218,38 @@ export function snapshot(root: Node): string {
   const kept = head.slice(0, Math.max(head.lastIndexOf("\n"), 0));
   return `${kept}\n${CUT_LINE}`;
 }
+
+/** The role and accessible name the snapshot prints for `el`, or null when it prints neither. */
+export function describe(el: Element): { role: string; name: string } | null {
+  const e = el as El;
+  const role = roleOf(e);
+  if (!role) return null;
+  const t = tagOf(e);
+  let name: string;
+  if (role === "button" && t === "input") name = collapse(e.getAttribute("aria-label") ?? e.value ?? "");
+  else if (role === "button" || role === "heading") name = accessibleName(e, true);
+  else if (role === "link") name = accessibleName(e, true);
+  else if (role === "checkbox" || role === "radio" || role === "switch")
+    name = accessibleName(e, t !== "input");
+  else name = accessibleName(e, false);
+  return { role, name };
+}
+
+/** The first visible element under `root` with one of `roles` and exactly this accessible name. */
+export function findByName(root: Node, name: string, roles: string[]): Element | null {
+  const all = (root as Element).querySelectorAll?.("*") ?? [];
+  for (const el of Array.from(all)) {
+    if (SKIP_TAGS.has(tagOf(el))) continue;
+    const d = describe(el);
+    if (!d || !roles.includes(d.role) || d.name !== name) continue;
+    let hidden = false;
+    for (let p: Element | null = el; p && p !== root; p = p.parentElement) {
+      if (isHidden(p)) {
+        hidden = true;
+        break;
+      }
+    }
+    if (!hidden) return el;
+  }
+  return null;
+}

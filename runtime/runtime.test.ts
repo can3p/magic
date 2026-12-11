@@ -31,7 +31,7 @@ class FakeSocket implements SocketLike {
   }
 }
 
-function setup(url = "http://127.0.0.1:41000/?rev=abc123", html = "") {
+function setup(url = "http://127.0.0.1:41000/?v=abc123", html = "") {
   FakeSocket.all = [];
   const win = new Window({ url });
   win.document.body.innerHTML = html;
@@ -259,7 +259,7 @@ describe("ready", () => {
       .sock()
       .msgs()
       .map((m) => m.t);
-    expect(kinds).toEqual(["hello", "error", "ready"]);
+    expect(kinds).toEqual(["hello", "data.sync", "error", "ready"]);
   });
 });
 
@@ -271,11 +271,11 @@ describe("core messages", () => {
     expect(t.sock().msgs()[0]).toEqual({ t: "hello", rev: "abc123" });
   });
 
-  test("reload replaces the location with /?rev=", () => {
+  test("reload replaces the location with /?v=", () => {
     const t = setup();
     t.sock().open();
     t.sock().receive({ t: "reload", rev: "def456" });
-    expect(t.replaced).toEqual(["/?rev=def456"]);
+    expect(t.replaced).toEqual(["/?v=def456"]);
   });
 
   test("snapshot request is answered with the page text and the id", () => {
@@ -297,7 +297,7 @@ describe("connection", () => {
     expect(t.sock().sent).toHaveLength(0);
     t.sock().open();
     const first = t.sock();
-    expect(first.msgs().map((m) => m.t)).toEqual(["hello", "log"]);
+    expect(first.msgs().map((m) => m.t)).toEqual(["hello", "log", "data.sync"]);
     first.drop();
     t.console.log("while down");
     t.console.log("while down 2");
@@ -306,8 +306,8 @@ describe("connection", () => {
     expect(FakeSocket.all).toHaveLength(2);
     t.sock().open();
     const second = t.sock().msgs();
-    expect(second.map((m) => m.t)).toEqual(["hello", "log", "log"]);
-    expect(second.slice(1).map((m) => m.text)).toEqual(["while down", "while down 2"]);
+    expect(second.map((m) => m.t)).toEqual(["hello", "log", "log", "data.sync"]);
+    expect(second.slice(1, 3).map((m) => m.text)).toEqual(["while down", "while down 2"]);
   });
 
   test("the queue is bounded, dropping the oldest", () => {
